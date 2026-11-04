@@ -222,6 +222,7 @@ const pages = {
   document: { title: "产品文档", render: documentPage },
   iteration: { title: "迭代管理", render: iterationPage },
   tools: { title: "工具箱", render: () => window.OrbitTools.render() },
+  competitors: { title: "竞品档案", render: () => window.OrbitCompetitors.render() },
   settings: { title: "管理设置", render: accountSettingsPage },
 };
 
@@ -294,6 +295,7 @@ function createSalt() {
 function showLogin() {
   ++authRevision;
   window.OrbitTools.dispose();
+  window.OrbitCompetitors.dispose();
   currentUser = null;
   loginView.classList.remove("auth-hidden");
   appShell.classList.add("auth-hidden");
@@ -318,6 +320,7 @@ function render(page) {
     showToast("仅管理员可以访问管理设置");
   }
   window.OrbitTools.dispose();
+  window.OrbitCompetitors.dispose();
   currentPage = page;
   if (page === "settings" && sharedAuth.enabled) {
     accountListLoading = true;
@@ -326,6 +329,7 @@ function render(page) {
   root.innerHTML = pages[page].render();
   if (page === "settings" && sharedAuth.enabled) refreshCloudAccounts();
   if (page === "tools") window.OrbitTools.mount(root);
+  if (page === "competitors") window.OrbitCompetitors.mount(root);
   crumb.textContent = pages[page].title;
   document.querySelector('.nav-item[data-page="prototype"] b').textContent = getPrototypeCount();
   document.querySelectorAll(".nav-item[data-page]").forEach((item) => item.classList.toggle("active", item.dataset.page === page));
