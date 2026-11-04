@@ -3,6 +3,7 @@ import { materializeFigArchive, parseFigBuffer, writeFigArchive } from "@open-pe
 import { sceneNodeToKiwi, makeDocumentNodeChange, makeCanvasNodeChange, nameImagesForFigma, figImageEntries } from "@open-pencil/fig/node-change";
 import { initCodec, encodeMessage, getSchemaBytes } from "@open-pencil/kiwi/fig/codec";
 import { EMPTY_PNG, MAX_NODES, unpack, xdMatrix, reportMissingLayers } from "./common.mjs";
+import { coveredInstanceNodes } from "./xd-components.mjs";
 
 export async function readFigma(bytes, report) {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) unpack(bytes);
@@ -15,6 +16,10 @@ export async function readFigma(bytes, report) {
     onUnsupportedVariableExpression: () => report.add("variable", "变量表达式按当前外观转换。"),
     onUnresolvedBinding: () => report.add("binding", "未能解析的变量绑定按保存值转换。"),
   });
+  for (const node of graph.nodes.values()) {
+    if (node.maskType === "OUTLINE") node.maskType = "VECTOR";
+    for (const effect of node.effects) if (effect.type === "FOREGROUND_BLUR") effect.type = "LAYER_BLUR";
+  }
   for (const change of parsed.nodeChanges) {
     if (change.prototypeInteractions?.length || change.reactions?.length) report.add("prototype", "原型交互暂不参与格式转换。", change.name);
   }
@@ -40,12 +45,18 @@ export async function writeFigma(graph, name, thumbnail = EMPTY_PNG, report) {
   const nodesByGuid = new Map([...ids].map(([id, guid]) => [`${guid.sessionID}:${guid.localID}`, graph.getNode(id)]));
   const written = new Set();
   for (const change of changes) {
+    // Native FIG calls a vector mask OUTLINE; the shared graph calls it VECTOR.
+    if (change.maskType === "VECTOR") change.maskType = "OUTLINE";
     const node = nodesByGuid.get(`${change.guid.sessionID}:${change.guid.localID}`);
     if (!node || node.id === graph.rootId || node.type === "CANVAS") continue;
     written.add(node.id);
     const t = xdMatrix(node);
     change.transform = { m00: t.a, m01: t.c, m02: t.tx, m10: t.b, m11: t.d, m12: t.ty };
     if (change.fontName && node.fontPostscript) change.fontName.postscript = node.fontPostscript;
+  }
+  for (const change of changes) {
+    const node = nodesByGuid.get(`${change.guid.sessionID}:${change.guid.localID}`);
+    if (node?.type === "INSTANCE") for (const id of coveredInstanceNodes(graph, node, change, ids)) written.add(id);
   }
   if (report) reportMissingLayers(graph, written, report);
   const imageNames = nameImagesForFigma(changes, graph.images);

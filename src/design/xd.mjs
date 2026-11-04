@@ -5,6 +5,7 @@ import { createGraph, addNode, addImage, jsonEntry, unpack, finite, color, solid
 import { vectorMaskPath } from "./pathops.mjs";
 import { prepareXDCompatibility } from "./xd-compat.mjs";
 import { xdTextLayout } from "./xd-text-layout.mjs";
+import { resolveXDComponent, linkXDInstance, xdNodeKeys } from "./xd-components.mjs";
 
 function readColor(c = {}) {
   if (typeof c.value === "number") return color((c.value >>> 16 & 255) / 255, (c.value >>> 8 & 255) / 255, (c.value & 255) / 255, (c.value >>> 24) / 255);
@@ -15,6 +16,7 @@ const writeRangeColor = (c) => ({ value: ((Math.round(c.a * 255) << 24) | (Math.
 const childrenOf = (node) => node.children || node.artboard?.children || node.group?.children || node.shape?.children || [];
 const readBlend = (value) => String(value || "normal").replace(/-/g, "_").toUpperCase();
 const writeBlend = (value) => String(value === "PASS_THROUGH" ? "normal" : value || "normal").toLowerCase().replace(/_/g, "-");
+const booleanOperations = { add: "UNION", union: "UNION", subtract: "SUBTRACT", intersect: "INTERSECT", exclude: "EXCLUDE", xor: "EXCLUDE" };
 const textTransforms = { ORIGINAL: "none", UPPER: "uppercase", LOWER: "lowercase", TITLE: "titlecase" };
 const textCases = Object.fromEntries(Object.entries(textTransforms).map(([key, value]) => [value, key]));
 function readTextStyle(font = {}, attrs = {}) {
@@ -58,7 +60,23 @@ export async function readXD(bytes, report) {
     }
     for (const child of Object.values(value)) if (child && typeof child === "object") index(child, depth + 1);
   }
+  index(global);
   roots.forEach((r) => index(r.data));
+  const components = new Map(), buildingComponents = new Set();
+  let componentPage;
+  function componentFor(key, depth, chain) {
+    if (components.has(key)) return components.get(key);
+    if (buildingComponents.has(key)) { report.add("xd-symbol-cycle", "循环组件引用不能转换为有效主组件。", references.get(key)?.name); return null; }
+    const source = references.get(key);
+    if (!source) return null;
+    componentPage ||= graph.addPage("XD 组件库");
+    buildingComponents.add(key);
+    try {
+      const node = readNode(source, componentPage.id, { x: 0, y: 0 }, depth + 1, chain, true, true);
+      if (node) { node.x = (components.size % 6) * 260; node.y = Math.floor(components.size / 6) * 260; components.set(key, node); }
+      return node;
+    } finally { buildingComponents.delete(key); }
+  }
   function paint(p, name, w, h) {
     if (!p || p.type === "none") return [];
     let fill = solid(readColor(p.color), p.opacity ?? 1);
@@ -79,17 +97,28 @@ export async function readXD(bytes, report) {
     }
     return [fill];
   }
-  function readNode(raw, parent, origin = { x: 0, y: 0 }, depth = 0, chain = [], preservingMaster = false) {
+  function readNode(raw, parent, origin = { x: 0, y: 0 }, depth = 0, chain = [], preservingMaster = false, componentRoot = false) {
     if (depth > 128) throw new Error("XD 图层嵌套过深。");
     if (raw.meta?.ux?.orbitLayoutBounds) return;
+    let mainComponent;
     if (raw.type === "syncRef") {
       const key = raw.ref || raw.syncSourceGuid;
       if (chain.includes(key)) { report.add("xd-symbol-cycle", "循环组件引用已停止展开。"); return; }
       const source = references.get(key);
       if (!source) { report.add("missing-symbol", "部分 XD 组件定义缺失，无法展开。", raw.name); return; }
-      raw = { ...structuredClone(source), ...raw, type: source.type, group: raw.group || source.group, artboard: raw.artboard || source.artboard };
       chain = [...chain, key];
-      if (!preservingMaster) report.add("xd-component", "XD 组件按当前外观展开为可编辑图层，组件状态不保留。", raw.name);
+      const sharedNode = !raw.ref && !source.meta?.ux?.symbolId && !raw.meta?.ux?.symbolId;
+      if (!sharedNode) {
+        if (!["group", "artboard"].includes(source.type)) {
+          report.add("xd-component-root", "此 XD 组件的根节点不是容器，尚不能在保留原始形状的同时建立原生实例。", source.name);
+          return;
+        }
+        mainComponent = componentFor(key, depth, chain);
+        if (!mainComponent) return;
+      }
+      raw = resolveXDComponent(source, raw, report);
+      if (sharedNode) report.add("xd-shared-node", "XD 共享图层引用已还原为原类型的可编辑图层，保留形状、矢量路径、文字和样式；此引用不是组件状态。", raw.name, "info");
+      else report.add("xd-component-native", "XD 普通组件已映射为可编辑主组件与实例，保留支持的覆盖属性；主组件位于“XD 组件库”。", raw.name, "info");
     }
     const shape = raw.shape || {}, text = raw.text || {}, art = global.artboards?.[raw.artboard?.ref || raw.id] || {};
     let type = raw.type === "artboard" ? "FRAME" : raw.type === "text" ? "TEXT" : raw.type === "group" ? "GROUP" : "RECTANGLE";
@@ -125,8 +154,14 @@ export async function readXD(bytes, report) {
       type = "FRAME";
       Object.assign(props, { layoutMode: layout.layoutMode, layoutWrap: "NO_WRAP", primaryAxisAlign: "SPACE_BETWEEN", counterAxisAlign: "CENTER", primaryAxisSizing: "FIXED", counterAxisSizing: "FIXED", width: finite(layoutBounds?.width ?? raw.meta.ux.width, w), height: finite(layoutBounds?.height ?? raw.meta.ux.height, h) });
     }
-    if (shape.type === "compound" && shape.children?.length) { type = "BOOLEAN_OPERATION"; props.booleanOperation = String(shape.operation || "union").toUpperCase(); }
+    if (shape.type === "compound" && shape.children?.length) {
+      type = "BOOLEAN_OPERATION";
+      props.booleanOperation = booleanOperations[String(shape.operation || "add").toLowerCase()] || "UNION";
+      if (!booleanOperations[String(shape.operation || "add").toLowerCase()]) report.add("xd-boolean", "此 XD 布尔图形运算尚不能等价转换。", raw.name);
+    }
     if (raw.type === "artboard") Object.assign(props, { x: finite(art.x), y: finite(art.y), width: w, height: h });
+    if (componentRoot) type = "COMPONENT";
+    if (mainComponent) type = "INSTANCE";
     if (path) Object.assign(props, vectorProps(svgpath(path).scale(w ? props.width / w : 1, h ? props.height / h : 1).toString()));
     if (shape.r !== undefined) {
       const radii = Array.isArray(shape.r) ? shape.r.map((value) => finite(value)) : Array(4).fill(finite(shape.r));
@@ -152,6 +187,7 @@ export async function readXD(bytes, report) {
       return (list || [effect.params || {}]).map((params) => ({ type: effect.type === "dropShadow" ? "DROP_SHADOW" : effect.type === "uxdesign#innerShadow" ? "INNER_SHADOW" : params.backgroundEffect ? "BACKGROUND_BLUR" : "LAYER_BLUR", color: readColor(params.color), radius: list ? finite(params.r) * 2 : finite(params.blurAmount ?? params.r ?? params.blur), spread: finite(params.spread), offset: { x: finite(params.dx ?? params.x), y: finite(params.dy ?? params.y) }, visible: effect.visible !== false }));
     });
     const node = addNode(graph, type, parent, props);
+    node.source.xdNodeKeys = xdNodeKeys(raw);
     if (type === "TEXT" && raw.meta?.ux?.orbitTextLayout) {
       const layout = raw.meta.ux.orbitTextLayout;
       Object.assign(node, { textAlignVertical: layout.textAlignVertical || "TOP", textAutoResize: layout.textAutoResize || "NONE", paragraphSpacing: finite(layout.paragraphSpacing) });
@@ -159,7 +195,8 @@ export async function readXD(bytes, report) {
     }
     if (!['artboard', 'group', 'shape', 'text'].includes(raw.type)) report.add("xd-node", "部分 XD 专属图层按基础图形转换。", raw.name);
     if (raw.meta?.ux?.interactions?.length) report.add("prototype", "原型交互暂不参与格式转换。", raw.name);
-    const maskSource = childrenOf(raw).find((child) => child.id === raw.meta?.ux?.orbitVectorMaskSource);
+    const maskSourceKey = raw.meta?.ux?.orbitVectorMaskSource;
+    const maskSource = maskSourceKey ? childrenOf(raw).find((child) => child.id === maskSourceKey) : null;
     const originalClip = raw.meta?.ux?.orbitVectorMaskGeometry;
     const currentClip = raw.meta?.ux?.clipPathResources?.children?.[0];
     const restoreSource = maskSource && (!originalClip || JSON.stringify({ shape: currentClip?.shape, transform: currentClip?.transform }) === JSON.stringify(originalClip));
@@ -173,17 +210,18 @@ export async function readXD(bytes, report) {
     }
     const children = childrenOf(raw);
     children.forEach((child) => {
-      const isSource = child.id === sourceMaskId;
+      const isSource = sourceMaskId && child.id === sourceMaskId;
       const restored = readNode(isSource ? { ...child, visible: child.meta?.ux?.orbitMaskSourceVisible !== false } : child, node.id, raw.type === "artboard" ? { x: art.x || 0, y: art.y || 0 } : shape.type === "compound" ? { x: ox, y: oy } : { x: 0, y: 0 }, depth + 1, chain, preservingMaster);
       if (isSource && restored) { restored.isMask = true; restored.maskType = raw.meta.ux.orbitMaskType; }
     });
-    if (["GROUP", "COMPONENT"].includes(type) && children.length) {
+    if (["GROUP", "COMPONENT", "INSTANCE"].includes(type) && children.length) {
       node.width = layoutBounds ? finite(layoutBounds.width) : Math.max(0, ...graph.getChildren(node.id).map((c) => c.x + c.width));
       node.height = layoutBounds ? finite(layoutBounds.height) : Math.max(0, ...graph.getChildren(node.id).map((c) => c.y + c.height));
       const sx = Math.hypot(t.a, t.b) || 1, sy = Math.abs(t.a * t.d - t.b * t.c) / sx;
       if (Math.abs(sx - 1) > 0.001 || Math.abs(sy - 1) > 0.001) graph.getChildren(node.id).forEach((child) => scaleTree(graph, child, sx, sy, report));
       Object.assign(node, transformProps(t, node.width, node.height, report, raw.name));
     }
+    if (mainComponent) linkXDInstance(graph, node, mainComponent, report);
     return node;
   }
   roots.filter((r) => r.path.startsWith("artwork/")).forEach((r) => (r.data.children || []).forEach((node) => {

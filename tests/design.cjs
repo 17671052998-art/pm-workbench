@@ -59,6 +59,7 @@ async function main() {
   await require("./design-responsive.cjs")();
   await require("./design-masks.cjs")();
   await require("./design-components.cjs")();
+  const xdComponentFixture = await require("./design-xd-import.cjs")();
   const compatibleFixture = await require("./design-compatible.cjs")();
   const { nodePath, unpack, createReport, transformProps, xdMatrix } = await import("../src/design/common.mjs");
   const source = fixture();
@@ -176,6 +177,19 @@ async function main() {
       assert.equal(result.stats.text, 1); assert.equal(result.stats.images, 1);
     }
     await page.screenshot({ path: "/tmp/pm-workbench-design-native.png", fullPage: true });
+    await page.locator("#designFile").setInputFiles({ name: "xd-components.xd", mimeType: "application/octet-stream", buffer: Buffer.from(xdComponentFixture) });
+    await page.waitForFunction(() => document.querySelector("#designFilename").textContent === "xd-components.xd" && !document.querySelector("#designConvert").disabled);
+    assert.equal(await page.locator("#designTarget").inputValue(), "fig");
+    assert.equal(await page.locator("#designModeControl").isVisible(), false);
+    assert.match(await page.locator("#designOutputHint").textContent(), /Figma.*主组件与实例/);
+    assert.doesNotMatch(await page.locator("#designOutputHint").textContent(), /透明蒙版写入/);
+    await page.locator("#designConvert").click(); await page.locator("#designResult").waitFor({ state: "visible" });
+    const xdToFigDownload = page.waitForEvent("download"); await page.locator("#designDownload").click(); const xdToFig = await xdToFigDownload;
+    assert.equal(xdToFig.suggestedFilename(), "xd-components.fig");
+    const restoredXD = await readDesign(new Uint8Array(await fs.readFile(await xdToFig.path())), xdToFig.suggestedFilename());
+    const xdInstance = [...restoredXD.graph.nodes.values()].find((node) => node.name === "Battery 0");
+    assert.equal(xdInstance.type, "INSTANCE"); assert.equal(restoredXD.graph.getChildren(xdInstance.id).find((n) => n.name === "Percentage").text, "82%");
+    await page.screenshot({ path: "/tmp/pm-workbench-xd-to-fig-components.png", fullPage: true });
     await page.locator("#designFile").setInputFiles({ name: "compatible.fig", mimeType: "application/octet-stream", buffer: Buffer.from(compatibleFixture.bytes) });
     await page.waitForFunction(() => document.querySelector("#designFilename").textContent === "compatible.fig");
     await page.locator("#designTarget").selectOption("xd");
