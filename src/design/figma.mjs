@@ -4,6 +4,7 @@ import { sceneNodeToKiwi, makeDocumentNodeChange, makeCanvasNodeChange, nameImag
 import { initCodec, encodeMessage, getSchemaBytes } from "@open-pencil/kiwi/fig/codec";
 import { EMPTY_PNG, MAX_NODES, unpack, xdMatrix, reportMissingLayers } from "./common.mjs";
 import { coveredInstanceNodes } from "./xd-components.mjs";
+import { readNativeSlice, writeNativeSlice } from "./sketch-slice.mjs";
 
 export async function readFigma(bytes, report) {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) unpack(bytes);
@@ -20,7 +21,21 @@ export async function readFigma(bytes, report) {
     if (node.maskType === "OUTLINE") node.maskType = "VECTOR";
     for (const effect of node.effects) if (effect.type === "FOREGROUND_BLUR") effect.type = "LAYER_BLUR";
   }
+  const nodesBySourceId = new Map([...graph.nodes.values()].map((node) => [node.source.id, node]));
   for (const change of parsed.nodeChanges) {
+    const node = change.guid && nodesBySourceId.get(`${change.guid.sessionID}:${change.guid.localID}`);
+    readNativeSlice(change, node);
+    if (node?.type === "TEXT" && change.fontName?.postscript) node.fontPostscript = change.fontName.postscript;
+    const inactive = node?.pluginData.find((entry) => entry.pluginId === "orbit-workbench" && entry.key === "inactive-strokes");
+    if (inactive) {
+      try {
+        const settings = JSON.parse(inactive.value);
+        if (Array.isArray(settings)) for (const setting of settings) {
+          const stroke = node.strokes[setting.index];
+          if (stroke && !stroke.visible && Number.isFinite(setting.weight) && ["CENTER", "INSIDE", "OUTSIDE"].includes(setting.align)) Object.assign(stroke, { weight: setting.weight, align: setting.align });
+        }
+      } catch { /* Ignore malformed auxiliary data, retaining native stroke values. */ }
+    }
     if (change.prototypeInteractions?.length || change.reactions?.length) report.add("prototype", "原型交互暂不参与格式转换。", change.name);
   }
   return { graph, thumbnail: parsed.thumbnailPNG || EMPTY_PNG };
@@ -53,6 +68,15 @@ export async function writeFigma(graph, name, thumbnail = EMPTY_PNG, report) {
     const t = xdMatrix(node);
     change.transform = { m00: t.a, m01: t.c, m02: t.tx, m10: t.b, m11: t.d, m12: t.ty };
     if (change.fontName && node.fontPostscript) change.fontName.postscript = node.fontPostscript;
+    // FIG uses one width/alignment for its stroke stack; disabled Sketch borders must not select it.
+    const stroke = node.strokes.find((item) => item.visible) || node.strokes[0];
+    if (stroke) {
+      change.strokeWeight = stroke.weight; change.strokeAlign = stroke.align;
+      const inactive = node.strokes.flatMap((item, index) => !item.visible && (item.weight !== stroke.weight || item.align !== stroke.align) ? [{ index, weight: item.weight, align: item.align }] : []);
+      change.pluginData = (change.pluginData || []).filter((entry) => entry.pluginID !== "orbit-workbench" || entry.key !== "inactive-strokes");
+      if (inactive.length) change.pluginData.push({ pluginID: "orbit-workbench", key: "inactive-strokes", value: JSON.stringify(inactive) });
+    }
+    writeNativeSlice(change, node);
   }
   for (const change of changes) {
     const node = nodesByGuid.get(`${change.guid.sessionID}:${change.guid.localID}`);

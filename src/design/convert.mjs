@@ -14,7 +14,7 @@ export async function readDesign(bytes, filename) {
   const report = createReport();
   const result = await ({ fig: readFigma, sketch: readSketch, xd: readXD })[source](bytes, report);
   const thumbnail = result.thumbnail?.[0] === 0x89 ? result.thumbnail : EMPTY_PNG;
-  return { ...result, thumbnail, source, filename, issues: report.list(), stats: stats(result.graph) };
+  return { ...result, thumbnail, source, filename, issues: report.list(), stats: result.sourceStats || stats(result.graph) };
 }
 
 function conversionReport(parsed, target, options = {}) {

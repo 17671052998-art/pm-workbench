@@ -60,6 +60,7 @@ async function main() {
   await require("./design-masks.cjs")();
   await require("./design-components.cjs")();
   const xdComponentFixture = await require("./design-xd-import.cjs")();
+  const sketchNativeFixture = await require("./design-sketch-import.cjs")();
   const compatibleFixture = await require("./design-compatible.cjs")();
   const { nodePath, unpack, createReport, transformProps, xdMatrix } = await import("../src/design/common.mjs");
   const source = fixture();
@@ -190,6 +191,14 @@ async function main() {
     const xdInstance = [...restoredXD.graph.nodes.values()].find((node) => node.name === "Battery 0");
     assert.equal(xdInstance.type, "INSTANCE"); assert.equal(restoredXD.graph.getChildren(xdInstance.id).find((n) => n.name === "Percentage").text, "82%");
     await page.screenshot({ path: "/tmp/pm-workbench-xd-to-fig-components.png", fullPage: true });
+    await page.locator("#designFile").setInputFiles({ name: "slices-and-compounds.sketch", mimeType: "application/octet-stream", buffer: Buffer.from(sketchNativeFixture) });
+    await page.waitForFunction(() => document.querySelector("#designFilename").textContent === "slices-and-compounds.sketch" && !document.querySelector("#designConvert").disabled);
+    await page.locator("#designConvert").click(); await page.locator("#designResult").waitFor({ state: "visible" });
+    const sketchNativeDownload = page.waitForEvent("download"); await page.locator("#designDownload").click();
+    const sketchDownloaded = await sketchNativeDownload;
+    const sketchRestored = await readDesign(new Uint8Array(await fs.readFile(await sketchDownloaded.path())), sketchDownloaded.suggestedFilename());
+    assert.ok([...sketchRestored.graph.nodes.values()].some((n) => n.source.nativeSlice?.exportSettings.length === 3));
+    assert.ok([...sketchRestored.graph.nodes.values()].some((n) => n.name === "Nested holes" && n.type === "BOOLEAN_OPERATION"));
     await page.locator("#designFile").setInputFiles({ name: "compatible.fig", mimeType: "application/octet-stream", buffer: Buffer.from(compatibleFixture.bytes) });
     await page.waitForFunction(() => document.querySelector("#designFilename").textContent === "compatible.fig");
     await page.locator("#designTarget").selectOption("xd");

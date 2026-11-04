@@ -1,5 +1,5 @@
 const designWorkerURL = new URL("./design-worker.js", document.currentScript.src);
-designWorkerURL.search = "v=design-xd-fig-components-7";
+designWorkerURL.search = "v=design-sketch-compounds-8";
 const formatNames = { fig: "Figma (.fig)", sketch: "Sketch (.sketch)", xd: "Adobe XD (.xd)" };
 
 export function renderDesignWorkspace() {
@@ -19,7 +19,7 @@ export function renderDesignWorkspace() {
           <label class="form-label" for="designTarget">目标格式<select id="designTarget"><option value="fig">Figma (.fig)</option><option value="sketch">Sketch (.sketch)</option><option value="xd">Adobe XD (.xd)</option></select></label>
           <label id="designModeControl" class="form-label" for="designMode" hidden>XD 输出方式<select id="designMode"><option value="compatible">兼容整稿（保留原图与源图层）</option><option value="strict">严格保留（不兼容时停止）</option></select></label>
           <p id="designOutputHint" class="tool-output-hint">支持将 XD、Sketch 转为 Figma (.fig)，保留可编辑的画板、图层、文字和图片。普通 XD 组件会映射为 Figma 主组件与实例，保留支持的覆盖属性。</p>
-          <p id="designOutputNote" class="tool-hint">需要独立主组件时会新增“XD 组件库”页面。共享图层引用按原类型还原。复杂状态、结构或特殊覆盖仍会逐项检查；字体需在目标软件中安装。</p>
+          <p id="designOutputNote" class="tool-hint">Sketch 切片会映射为原生切片；复合路径按填充规则重建为可编辑布尔图形，保留孔洞与原始子路径。XD 需要独立主组件时会新增“XD 组件库”页面。字体需在目标软件中安装。</p>
           <div class="tool-actions"><button id="designConvert" class="btn primary" type="button" disabled>开始转换</button><button id="designCancel" class="btn secondary" type="button" hidden>取消处理</button></div>
           <p id="designStatus" class="tool-status" role="status" aria-live="polite">请先选择设计文件。</p>
           <div id="designResult" class="tool-result" hidden><strong id="designResultTitle">设计文件已生成</strong><p id="designResultInfo"></p><a id="designDownload" class="btn primary">下载设计文件</a><p id="designResultNote" class="tool-hint">请在目标软件中打开结果，检查字体、位置与复杂效果。</p></div>
@@ -71,7 +71,7 @@ export function mountDesignWorkspace(root, on) {
     $("designModeControl").hidden = $("designTarget").value !== "xd";
     const target = $("designTarget").value;
     const descriptions = {
-      fig: ["支持将 XD、Sketch 转为 Figma (.fig)，保留可编辑的画板、图层、文字和图片。普通 XD 组件会映射为 Figma 主组件与实例，保留支持的覆盖属性。", "需要独立主组件时会新增“XD 组件库”页面。共享图层引用按原类型还原。复杂状态、结构或特殊覆盖仍会逐项检查；字体需在目标软件中安装。"],
+      fig: ["支持将 XD、Sketch 转为 Figma (.fig)，保留可编辑的画板、图层、文字和图片。普通 XD 组件会映射为 Figma 主组件与实例，保留支持的覆盖属性。", "Sketch 切片会映射为原生切片；复合路径按填充规则重建为可编辑布尔图形，保留孔洞与原始子路径。XD 需要独立主组件时会新增“XD 组件库”页面。字体需在目标软件中安装。"],
       xd: ["兼容整稿会重建已支持的 XD 格式差异：透明蒙版写入各图片透明通道，复杂文字填充保留为矢量外观和文字备份，阴影扩展生成局部效果图层。保留原图、源图层和参数备份，不将整页合成图片。", "兼容结果不等于所有原始效果参数在 XD 中仍能独立调整。严格模式继续阻止属性变化；两种模式都会拦截尚无处理方案的问题。字体需在目标软件中安装。"],
       sketch: ["转换为可编辑的 Sketch 文件，保留已支持的画板、分组、形状、文字与图片。", "组件关联、蒙版和特殊效果按 Sketch 输出能力逐项检查，不会通过忽略属性变化来生成文件。字体需在目标软件中安装。"],
     };

@@ -1,6 +1,8 @@
 import { zipSync } from "fflate";
 import { linearGradientTransform, ellipticalGradientTransform, gradientPoint } from "@open-pencil/scene-graph/gradient";
-import { createGraph, addNode, addImage, jsonEntry, unpack, point, finite, color, solid, fontWeight, fontStyle, uid, encoder, imageType, vectorProps, nodePath, normalizePath, reportMissingLayers } from "./common.mjs";
+import { createGraph, addNode, addImage, jsonEntry, unpack, point, finite, color, solid, fontWeight, fontStyle, uid, encoder, imageType, vectorProps, nodePath, normalizePath, reportMissingLayers, stats } from "./common.mjs";
+import { adaptSketchCompound } from "./sketch-compound.mjs";
+import { sketchSlice } from "./sketch-slice.mjs";
 
 const readColor = (c = {}) => color(c.red, c.green, c.blue, c.alpha ?? 1);
 const writeColor = (c) => ({ _class: "color", red: c.r, green: c.g, blue: c.b, alpha: c.a });
@@ -30,6 +32,7 @@ export async function readSketch(bytes, report) {
   const images = new Map();
   for (const [path, data] of Object.entries(archive)) if (path.startsWith("images/") && data.length) images.set(path, await addImage(graph, data));
   const symbols = new Map();
+  const compounds = [];
   function collect(node) { if (node.symbolID && node._class === "symbolMaster") symbols.set(node.symbolID, node); (node.layers || []).forEach(collect); }
   pages.forEach(collect);
   (doc.foreignSymbols || []).forEach((s) => s.symbolMaster && collect(s.symbolMaster));
@@ -67,7 +70,6 @@ export async function readSketch(bytes, report) {
   }
   function readNode(raw, parent, depth = 0, sx = 1, sy = 1, chain = []) {
     if (depth > 128) throw new Error("图层嵌套过深。");
-    if (raw._class === "slice") report.add("sketch-slice", "切片区域保留为无填充画框，切片导出设置不保留。", raw.name);
     const f = raw.frame || {};
     const w = finite(f.width) * sx, h = finite(f.height) * sy;
     let type = ({ page: "CANVAS", artboard: "FRAME", slice: "FRAME", symbolMaster: "FRAME", group: "GROUP", shapeGroup: "GROUP", rectangle: "RECTANGLE", oval: "ELLIPSE", text: "TEXT", bitmap: "RECTANGLE", shapePath: "VECTOR", triangle: "VECTOR", star: "VECTOR", polygon: "VECTOR", symbolInstance: "GROUP" })[raw._class];
@@ -76,7 +78,6 @@ export async function readSketch(bytes, report) {
     if (raw._class === "shapeGroup") {
       const operations = [...new Set((raw.layers || []).slice(1).map((child) => child.booleanOperation).filter((operation) => operation >= 0))];
       if (operations.length === 1) { type = "BOOLEAN_OPERATION"; props.booleanOperation = booleanOperations[operations[0]]; }
-      else if (operations.length > 1) report.add("sketch-boolean-mixed", "一个形状组中混合了多种布尔运算，目前不能等价转换。", raw.name);
     }
     if (raw._class === "group") props.fills = [];
     if (raw.hasBackgroundColor) props.fills = [solid(readColor(raw.backgroundColor))];
@@ -108,8 +109,17 @@ export async function readSketch(bytes, report) {
       props.styleRuns.forEach((r) => { r.style.fontSize *= sy; r.style.letterSpacing *= sx; if (r.style.lineHeight) r.style.lineHeight *= sy; });
     }
     const node = addNode(graph, type, parent, props);
+    if (raw.do_objectID) {
+      node.source.sketchLayerId = raw.do_objectID;
+      node.pluginData.push({ pluginId: "orbit-workbench", key: "sketch-layer-id", value: raw.do_objectID });
+    }
+    if (raw._class === "slice") {
+      node.fills = []; node.strokes = []; node.effects = []; node.clipsContent = false;
+      node.source.nativeSlice = sketchSlice(raw, readColor, report);
+      report.add("sketch-slice-native", "切片保留为 Figma 原生切片，映射导出格式、倍率或固定尺寸及文件名后缀；原始切片设置同时保留备份。", raw.name, "info");
+    }
+    if (raw._class === "shapeGroup") compounds.push({ node, raw });
     if (raw._class === "symbolMaster" || raw._class === "symbolInstance") report.add("sketch-symbol", "Sketch 符号转换为可编辑图层，符号关联不保留。", raw.name);
-    if (raw._class === "shapeGroup" && type !== "BOOLEAN_OPERATION") report.add("sketch-shape-group", "复合路径按可编辑子路径保留，合成填充规则尚不能保证等价转换。", raw.name);
     if (raw.flow?.destinationArtboardID) report.add("prototype", "原型交互暂不参与格式转换。", raw.name);
     let children = raw.layers || [];
     let childSx = sx, childSy = sy;
@@ -136,7 +146,9 @@ export async function readSketch(bytes, report) {
     children.forEach((child) => readNode(child, node.id, depth + 1, childSx, childSy, chain));
   }
   pages.forEach((page) => readNode(page, graph.rootId));
-  return { graph, thumbnail: archive["previews/preview.png"] };
+  const sourceStats = stats(graph);
+  for (const { node, raw } of compounds.reverse()) await adaptSketchCompound(graph, node, raw, report);
+  return { graph, sourceStats, thumbnail: archive["previews/preview.png"] };
 }
 
 function baseLayer(node, type) {
@@ -198,6 +210,13 @@ export function writeSketch(graph, name, thumbnail, report) {
     let type = ({ CANVAS: "page", FRAME: "artboard", RECTANGLE: "rectangle", ROUNDED_RECTANGLE: "rectangle", ELLIPSE: "oval", TEXT: "text", LINE: "shapePath", VECTOR: "shapeGroup", STAR: "shapeGroup", POLYGON: "shapeGroup", BOOLEAN_OPERATION: "group", GROUP: "group", COMPONENT: "group", INSTANCE: "group", COMPONENT_SET: "group", SECTION: "group" })[node.type] || "group";
     if (type === "artboard" && graph.getNode(node.parentId)?.type !== "CANVAS") type = "group";
     const value = { ...baseLayer(node, type), style: style(node) };
+    if (node.source.nativeSlice) {
+      value._class = "slice";
+      value.exportOptions = node.source.nativeSlice.sketch?.exportOptions || { ...value.exportOptions, exportFormats: node.source.nativeSlice.exportSettings.map((setting) => ({ _class: "exportFormat", fileFormat: String(setting.imageType).toLowerCase().replace("jpeg", "jpg"), name: setting.suffix || "", namingScheme: 0, visibleScaleType: ["CONTENT_SCALE", "CONTENT_WIDTH", "CONTENT_HEIGHT"].indexOf(setting.constraint?.type), scale: setting.constraint?.type === "CONTENT_SCALE" ? setting.constraint.value : 1, absoluteSize: setting.constraint?.type === "CONTENT_SCALE" ? 0 : setting.constraint?.value || 0 })) };
+      value.hasBackgroundColor = !!node.source.nativeSlice.backgroundEnabled;
+      value.backgroundColor = writeColor(node.source.nativeSlice.backgroundColor || color(1, 1, 1));
+      return value;
+    }
     if (type === "text") {
       const runs = node.styleRuns.length ? node.styleRuns.map((r) => ({ _class: "stringAttribute", location: r.start, length: r.length, attributes: attributes({ ...node, ...r.style }) })) : [{ _class: "stringAttribute", location: 0, length: node.text.length, attributes: attributes(node) }];
       value.attributedString = { _class: "attributedString", string: node.text, attributes: runs };

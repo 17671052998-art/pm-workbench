@@ -355,6 +355,11 @@ export const fontStyle = (weight, italic) => `${weight >= 800 ? "Heavy" : weight
 export function targetReport(graph, target, report, compatibility = {}) {
   for (const node of graph.nodes.values()) {
     if (node.type === "CANVAS" || node.id === graph.rootId) continue;
+    if (node.source.nativeSlice && target === "xd") report.add("slice", "XD 导出尚未适配此切片的原生导出设置。", node.name);
+    if (target === "fig") {
+      const strokes = node.strokes.filter((stroke) => stroke.visible);
+      if (strokes.some((stroke) => stroke.weight !== strokes[0].weight || stroke.align !== strokes[0].align)) report.add("fig-multiple-strokes", "此图层有不同宽度或对齐方式的多条可见描边，尚不能在 Figma 的同一图层上等价保留。", node.name);
+    }
     if (["COMPONENT", "COMPONENT_SET", "INSTANCE"].includes(node.type) && target !== "fig" && (target !== "xd" || !xdStandaloneComponent(graph, node))) report.add("component-expanded", "尚未实现此组件、状态或实例关联的等价映射。", node.name);
     if (node.layoutMode !== "NONE" && target !== "fig" && (target !== "xd" || !xdResponsivePair(graph, node))) report.add("layout-fixed", "尚未实现此自动布局的等价映射；固定位置不能保留原有自动排版规则。", node.name);
     for (const fill of [...node.fills, ...node.strokes]) {

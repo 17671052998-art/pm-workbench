@@ -3,7 +3,7 @@ import { pathKitOptions } from "#pathkit-options";
 import { nodePath, normalizePath } from "./common.mjs";
 
 let ready;
-function pathKit() {
+export function pathKit() {
   if (!ready) ready = PathKitInit(pathKitOptions()).catch((error) => { ready = null; throw error; });
   return ready;
 }
@@ -17,7 +17,7 @@ export async function tightPathBounds(value) {
   } finally { path.delete(); }
 }
 
-function shapePath(node) {
+export function shapePath(node) {
   if (node.type === "ELLIPSE") return `M${node.width / 2} 0 A${node.width / 2} ${node.height / 2} 0 1 1 ${node.width / 2} ${node.height} A${node.width / 2} ${node.height / 2} 0 1 1 ${node.width / 2} 0 Z`;
   if (node.type === "LINE") return `M0 0 L${node.width} ${node.height}`;
   if (!["RECTANGLE", "ROUNDED_RECTANGLE"].includes(node.type)) return nodePath(node);
