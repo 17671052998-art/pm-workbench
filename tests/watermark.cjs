@@ -93,7 +93,7 @@ async function browserTest() {
     await page.goto(`http://127.0.0.1:${server.address().port}/pm-workbench/`);
     await page.locator("#loginUsername").fill("admin"); await page.locator("#loginPassword").fill("admin"); await page.locator("#loginForm").evaluate((form) => form.requestSubmit());
     await page.locator("#appShell").waitFor({ state: "visible" }); await page.locator('[data-page="tools"]').click();
-    assert.equal(await page.locator(".tool-card").count(), 4); await page.locator("#wmToolOpen").click();
+    assert.equal(await page.locator(".tool-card").count(), 5); await page.locator("#wmToolOpen").click();
     assert.equal(await page.locator("#wmWorkspace").isVisible(), true); assert.equal(await page.locator("#wmRepair").isDisabled(), true);
     const sample = fixture(), png = await sample.canvas.encode("png");
     const upload = () => page.locator("#wmFile").setInputFiles({ name: "sample.png", mimeType: "image/png", buffer: png });

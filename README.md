@@ -130,6 +130,14 @@ Figma 文字优先使用原稿缓存的逐行基线、行高、行起点和软�
 
 格式适配代码位于 `src/design/`。Figma 二进制读写使用内嵌的 MIT 开源 [OpenPencil](https://github.com/open-pencil/open-pencil) 编解码库，Sketch 与 XD 的图层和文件结构适配由本项目实现；压缩使用 `fflate`，路径规范化使用 `svgpath`，矢量蒙版轮廓和描边运算使用本地 [Skia PathKit](https://github.com/google/skia/tree/main/modules/pathkit) WASM。许可证随构建写入 `assets/THIRD_PARTY_LICENSES.txt`。
 
+### Axure RP 版本转换
+
+「工具箱 → Axure RP 版本转换」在浏览器中检测 `.rp` 版本，支持已适配的 RP 11 普通页面导出 RP 9 副本。它会迁移 RP 9 需要的对象字段、重新建立项目目录和数据包偏移，并逐包回读；原有图层 ID、分组、样式、UTF-8 文字和内嵌图片数据保留，不把画布合成为图片。字体必须在目标电脑上安装。
+
+这是实验版，当前不承诺任意工程无损降级。动态面板、实际交互动作、未适配对象或已知不能等价保留的属性会拦截导出。其他版本仅识别，不支持 `.rpteam` 或 `.rplib`。单文件上限 64 MB，解压数据上限 192 MB。转换结果不覆盖原稿；文件结构回读与 Axure 画布的视觉核验是两项检查。
+
+压缩目录按 [K4os Legacy LZ4](https://github.com/MiloszKrajewski/K4os.Compression.LZ4/blob/master/src/K4os.Compression.LZ4.Legacy/LZ4Stream.cs) 格式读取。回归测试使用合成文件覆盖多语言文字、图片字节、版本识别、未适配交互、损坏文件、浏览器下载和退出清理；正式设计稿不进入仓库。可在本机设置 `ORBIT_AXURE_RP_TEST` 为实际 `.rp` 的路径，再运行 `node tests/converter.cjs` 核对真实文件的浏览器结果。
+
 ```bash
 pnpm install
 pnpm build
