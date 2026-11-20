@@ -6,14 +6,22 @@ import { mountAxureWorkspace, renderAxureWorkspace } from "./axure-tool.js";
 const workerURL = new URL("./gif-worker.js", document.currentScript.src);
 workerURL.search = "v=custom-timeline-1";
 let cleanup = () => {};
+const toolCategories = [
+  { id: "product", name: "产品" },
+  { id: "design", name: "设计" },
+  { id: "development", name: "开发" },
+  { id: "operations", name: "运营" },
+];
 
 function render() {
   return `
     <header class="page-head"><div><h1 class="page-title">工具箱</h1><p class="page-subtitle">处理产品工作中的常用素材与设计文件，减少重复操作。</p></div><span class="badge green">本地处理 · 无需上传</span></header>
     <section id="toolCatalog" class="tool-catalog" aria-labelledby="toolCatalogTitle">
-      <div class="tool-catalog-head"><div><h2 id="toolCatalogTitle">常用工具</h2><p>选择工具后进入操作页面</p></div><span>5 个工具</span></div>
+      <div class="tool-category-tabs" role="tablist" aria-label="工具分类">${toolCategories.map(({ id, name }, index) => `<button id="toolTab-${id}" class="tool-category-tab" type="button" role="tab" data-tool-tab="${id}" aria-controls="toolCategoryPanel" aria-selected="${index === 0}" tabindex="${index === 0 ? "0" : "-1"}">${name}<span class="tool-category-count" data-tool-count="${id}" aria-hidden="true"></span></button>`).join("")}</div>
+      <div id="toolCategoryPanel" role="tabpanel" aria-labelledby="toolTab-product" tabindex="0">
+      <div class="tool-catalog-head"><div><h2 id="toolCatalogTitle">产品工具</h2><p>选择工具后进入操作页面</p></div><span id="toolCategorySummary" aria-live="polite"></span></div>
       <div class="tool-catalog-grid">
-      <button id="gifToolOpen" class="tool-card" type="button" aria-label="打开 GIF 转 SVGA 工具">
+      <button id="gifToolOpen" class="tool-card" data-tool-category="design" type="button" aria-label="打开 GIF 转 SVGA 工具" hidden>
         <span class="tool-card-art" aria-hidden="true">
           <svg class="tool-card-picture" viewBox="0 0 320 160" role="img">
             <defs><linearGradient id="toolArtGradient" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#706ff8"/><stop offset="1" stop-color="#4f91ff"/></linearGradient></defs>
@@ -31,7 +39,7 @@ function render() {
         </span>
         <span class="tool-card-content"><span class="tool-card-title">GIF 转 SVGA</span><span class="tool-card-description">转换动画、处理透明边缘并导出 SVGA 2.0</span><span class="tool-card-meta"><span class="badge green">可用</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
       </button>
-      <button id="bgToolOpen" class="tool-card" type="button" aria-label="打开移除背景工具">
+      <button id="bgToolOpen" class="tool-card" data-tool-category="design" type="button" aria-label="打开移除背景工具" hidden>
         <span class="tool-card-art" aria-hidden="true">
           <svg class="tool-card-picture" viewBox="0 0 320 160" role="img">
             <defs><linearGradient id="bgArtGradient" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#49b4af"/><stop offset="1" stop-color="#686ef1"/></linearGradient><pattern id="bgArtChecks" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#fff"/><path d="M0 0h6v6H0zm6 6h6v6H6z" fill="#e7e9f0"/></pattern></defs>
@@ -46,7 +54,7 @@ function render() {
         </span>
         <span class="tool-card-content"><span class="tool-card-title">移除图片背景</span><span class="tool-card-description">静态图片精修，GIF 动画逐帧去除背景并透明导出</span><span class="tool-card-meta"><span class="badge green">可用</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
       </button>
-      <button id="designToolOpen" class="tool-card" type="button" aria-label="打开设计文件互转工具">
+      <button id="designToolOpen" class="tool-card" data-tool-category="design" type="button" aria-label="打开设计文件互转工具" hidden>
         <span class="tool-card-art" aria-hidden="true">
           <svg class="tool-card-picture" viewBox="0 0 320 160" role="img">
             <defs><linearGradient id="designArtGradient" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#303962"/><stop offset="1" stop-color="#6c78d9"/></linearGradient></defs>
@@ -61,14 +69,16 @@ function render() {
         </span>
         <span class="tool-card-content"><span class="tool-card-title">设计文件互转</span><span class="tool-card-description">在浏览器内转换 XD、Sketch 和 Figma 文件，直接下载</span><span class="tool-card-meta"><span class="badge">本地转换 · 测试版</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
       </button>
-      <button id="wmToolOpen" class="tool-card" type="button" aria-label="打开去除文字水印工具">
+      <button id="wmToolOpen" class="tool-card" data-tool-category="operations" type="button" aria-label="打开去除文字水印工具" hidden>
         <span class="tool-card-art" aria-hidden="true"><svg class="tool-card-picture" viewBox="0 0 320 160"><rect width="320" height="160" rx="18" fill="#56678d"/><rect x="35" y="29" width="250" height="102" rx="12" fill="#fff"/><path d="M55 53h130M55 67h190M55 81h148" stroke="#cbd3e4" stroke-width="7" stroke-linecap="round"/><g transform="rotate(-16 175 104)"><rect x="81" y="87" width="127" height="29" rx="5" fill="#e9ebf3"/><text x="145" y="107" fill="#8994ae" font-size="17" text-anchor="middle">WATERMARK</text></g><path d="m233 90 22 22-27 27-22-22Z" fill="#b4a6f7"/><path d="m206 117 22 22h-27l-8-8Z" fill="#6e6bea"/></svg></span>
         <span class="tool-card-content"><span class="tool-card-title">去除文字水印</span><span class="tool-card-description">批量识别低对比文字水印，支持手动框选和背景修复</span><span class="tool-card-meta"><span class="badge green">本地处理</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
       </button>
-      <button id="axureToolOpen" class="tool-card" type="button" aria-label="打开 Axure RP 版本转换工具">
+      <button id="axureToolOpen" class="tool-card" data-tool-category="product" type="button" aria-label="打开 Axure RP 版本转换工具">
         <span class="tool-card-art" aria-hidden="true"><svg class="tool-card-picture" viewBox="0 0 320 160"><rect width="320" height="160" rx="18" fill="#4d4c87"/><circle cx="280" cy="22" r="50" fill="#fff" opacity=".07"/><rect x="44" y="34" width="81" height="92" rx="14" fill="#fff"/><rect x="195" y="34" width="81" height="92" rx="14" fill="#e9e9ff"/><text x="84" y="88" text-anchor="middle" fill="#4d4c87" font-size="23" font-weight="700">RP 11</text><text x="235" y="88" text-anchor="middle" fill="#4d4c87" font-size="23" font-weight="700">RP 9</text><path d="M140 80h36m-9-9 9 9-9 9" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span class="tool-card-content"><span class="tool-card-title">Axure RP 版本转换</span><span class="tool-card-description">检查并生成 RP 9 可编辑副本，核对图层、文字与图片</span><span class="tool-card-meta"><span class="badge">本地转换 · 实验版</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
       </button>
+      </div>
+      <div id="toolCategoryEmpty" class="tool-category-empty" hidden><h3 id="toolCategoryEmptyTitle"></h3><p>此分类还没有工具，后续新增的工具将在这里展示。</p></div>
       </div>
     </section>
     <section id="toolWorkspace" class="panel tool-workspace" aria-labelledby="converterTitle" hidden>
@@ -188,6 +198,36 @@ function mount(root) {
   const disposeDesign = mountDesignWorkspace(root, on);
   const watermark = mountWatermarkWorkspace(root, on);
   const resetAxure = mountAxureWorkspace(root, on);
+  const categoryTabs = [...root.querySelectorAll("[data-tool-tab]")];
+  const toolCards = [...root.querySelectorAll("[data-tool-category]")];
+  function selectToolCategory(id, focus = false) {
+    const category = toolCategories.find((item) => item.id === id);
+    if (!category) return;
+    for (const tab of categoryTabs) {
+      const selected = tab.dataset.toolTab === id;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    }
+    for (const card of toolCards) card.hidden = card.dataset.toolCategory !== id;
+    const count = toolCards.filter((card) => !card.hidden).length;
+    $("toolCategoryPanel").setAttribute("aria-labelledby", `toolTab-${id}`);
+    $("toolCatalogTitle").textContent = `${category.name}工具`;
+    $("toolCategorySummary").textContent = `${count} 个工具 · 共 ${toolCards.length} 个工具`;
+    $("toolCategoryEmpty").hidden = count > 0;
+    $("toolCategoryEmptyTitle").textContent = `暂无${category.name}工具`;
+    if (focus) $(`toolTab-${id}`).focus();
+  }
+  for (const [index, tab] of categoryTabs.entries()) {
+    root.querySelector(`[data-tool-count="${tab.dataset.toolTab}"]`).textContent = toolCards.filter((card) => card.dataset.toolCategory === tab.dataset.toolTab).length;
+    on(tab, "click", () => selectToolCategory(tab.dataset.toolTab));
+    on(tab, "keydown", (event) => {
+      const next = { ArrowRight: (index + 1) % categoryTabs.length, ArrowLeft: (index + categoryTabs.length - 1) % categoryTabs.length, Home: 0, End: categoryTabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      selectToolCategory(categoryTabs[next].dataset.toolTab, true);
+    });
+  }
+  selectToolCategory("product");
   root.dataset.previewBackground = "black";
   const formatSize = (bytes) => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(2)} MB`;
   const status = (text, error = false) => {

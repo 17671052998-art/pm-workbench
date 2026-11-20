@@ -93,7 +93,7 @@ async function browserTest() {
     await page.goto(`http://127.0.0.1:${server.address().port}/pm-workbench/`);
     await page.locator("#loginUsername").fill("admin"); await page.locator("#loginPassword").fill("admin"); await page.locator("#loginForm").evaluate((form) => form.requestSubmit());
     await page.locator("#appShell").waitFor({ state: "visible" }); await page.locator('[data-page="tools"]').click();
-    assert.equal(await page.locator(".tool-card").count(), 5); await page.locator("#wmToolOpen").click();
+    assert.equal(await page.locator(".tool-card").count(), 5); await page.locator("#toolTab-operations").click(); await page.locator("#wmToolOpen").click();
     assert.equal(await page.locator("#wmWorkspace").isVisible(), true); assert.equal(await page.locator("#wmRepair").isDisabled(), true);
     const sample = fixture(), png = await sample.canvas.encode("png");
     const upload = () => page.locator("#wmFile").setInputFiles({ name: "sample.png", mimeType: "image/png", buffer: png });
@@ -139,7 +139,7 @@ async function browserTest() {
     holdWorker(); await page.unroute("**/watermark-worker.js?*");
     await batchChecks(page, png, sample);
     await upload(); await page.waitForFunction(() => !document.querySelector("#wmRepair").disabled);
-    await page.locator('[data-page="dashboard"]').click(); await page.locator('[data-page="tools"]').click(); await page.locator("#wmToolOpen").click();
+    await page.locator('[data-page="dashboard"]').click(); await page.locator('[data-page="tools"]').click(); await page.locator("#toolTab-operations").click(); await page.locator("#wmToolOpen").click();
     assert.equal(await page.locator("#wmRepair").isDisabled(), true); assert.equal(await page.locator("#wmPreview").isVisible(), false);
     assert.deepEqual(errors, []); assert.deepEqual(writes, []);
     console.log("PASS: toolbox navigation, actual local worker recognition/repair and PNG download, original comparison, manual selection at 200% zoom, selection invalidation, corrupt/animated rejection, cleanup and no image uploads.");
@@ -260,7 +260,7 @@ async function batchChecks(page, png, sample) {
   releaseSecond(); await page.unroute("**/watermark-worker.js?*");
   await page.locator("#wmBatchStart").click();
   await page.waitForFunction(() => document.querySelector("#wmBatchProgress").value === 2 && document.querySelector("#wmBatchCancel").hidden);
-  await page.locator('[data-page="dashboard"]').click(); await page.locator('[data-page="tools"]').click(); await page.locator("#wmToolOpen").click();
+  await page.locator('[data-page="dashboard"]').click(); await page.locator('[data-page="tools"]').click(); await page.locator("#toolTab-operations").click(); await page.locator("#wmToolOpen").click();
   assert.equal(await page.locator("#wmBatch").isVisible(), false);
   assert.equal(await page.locator("#wmBatchList tr").count(), 0);
   console.log("PASS: 120 real image exports, 121 rejection, unique ZIP entries, watermark removal, foreground/alpha preservation, unchanged-image labeling, settings invalidation, isolated failures/retry, partial ZIP, pause/resume and single-editor switching.");

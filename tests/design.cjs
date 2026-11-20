@@ -159,7 +159,7 @@ async function main() {
     await page.locator("#loginUsername").fill("admin"); await page.locator("#loginPassword").fill("admin");
     await page.locator("#loginForm").evaluate((form) => form.requestSubmit());
     await page.locator("#appShell").waitFor({ state: "visible" });
-    await page.locator('[data-page="tools"]').click(); await page.locator("#designToolOpen").click();
+    await page.locator('[data-page="tools"]').click(); await page.locator("#toolTab-design").click(); await page.locator("#designToolOpen").click();
     assert.equal(await page.locator("#designConvert").isDisabled(), true);
     assert.equal(await page.locator('#designWorkspace a[target="_blank"]').count(), 0);
     assert.match(await page.locator("#designDrop").textContent(), /不再限制原文件大小/);
@@ -324,7 +324,7 @@ async function main() {
     await legacyPage.locator("#loginUsername").fill("admin"); await legacyPage.locator("#loginPassword").fill("admin");
     await legacyPage.locator("#loginForm").evaluate((form) => form.requestSubmit());
     await legacyPage.locator("#appShell").waitFor({ state: "visible" });
-    await legacyPage.locator('[data-page="tools"]').click(); await legacyPage.locator("#designToolOpen").click();
+    await legacyPage.locator('[data-page="tools"]').click(); await legacyPage.locator("#toolTab-design").click(); await legacyPage.locator("#designToolOpen").click();
     await legacyPage.locator("#designFile").setInputFiles({ name: "legacy.fig", mimeType: "application/octet-stream", buffer: Buffer.from(native.fig) });
     await legacyPage.waitForFunction(() => !document.querySelector("#designConvert").disabled);
     assert.match(await legacyPage.locator("#designSourceInfo").textContent(), /6 个图层 · 1 张图片/);

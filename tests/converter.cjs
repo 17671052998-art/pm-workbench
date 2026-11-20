@@ -77,7 +77,9 @@ async function main() {
     assert.equal(await page.locator("#toolCatalog").isVisible(), true);
     assert.equal(await page.locator("#toolWorkspace").isVisible(), false);
     assert.match(await page.locator("#toolCatalog").textContent(), /5 个工具/);
+    await require("./tool-categories.cjs")(page);
     await require("./axure.cjs")(page);
+    await page.locator("#toolTab-design").click();
     await page.locator("#designToolOpen").click();
     assert.equal(await page.locator("#designWorkspace").isVisible(), true);
     assert.equal(await page.locator("#designFile").count(), 1);
@@ -387,6 +389,7 @@ async function main() {
     assert.match(await page.locator("#gifStatus").textContent(), /已取消/);
     await page.evaluate(() => { document.querySelector("#gifConvert").click(); document.querySelector('[data-page="document"]').click(); });
     await page.locator('[data-page="tools"]').click();
+    await page.locator("#toolTab-design").click();
     await page.locator("#gifToolOpen").click();
     assert.equal(await page.locator("#gifConvert").isDisabled(), true);
     await page.locator("#logoutButton").click();
