@@ -22,6 +22,7 @@ function fixture(opaque = false) {
 }
 
 module.exports = async function testAvatarMaterial(page) {
+  await require("./avatar-part-motion.cjs")();
   const $ = (id) => page.locator("#" + id);
   const input = (filename, buffer) => $("avatarMaterialFile").setInputFiles({ name: filename, mimeType: "image/png", buffer });
   const download = async (id) => {
@@ -74,7 +75,10 @@ module.exports = async function testAvatarMaterial(page) {
   await page.mouse.up();
   await $("avatarLassoConfirm").click();
   assert.equal(await $("avatarPartCount").textContent(), "6 个零件");
-  assert.equal(await $("avatarPartMotion").locator('option[value="float"]').evaluate((option) => option.disabled), true);
+  assert.match(await $("avatarPartHint").textContent(), /固定接缝/);
+  assert.equal(await $("avatarPartMotion").locator('optgroup[label="晃动与形变"] option').count(), 7);
+  await $("avatarPartMotion").selectOption("shake");
+  assert.equal(await $("avatarPartMotion").inputValue(), "shake");
   await $("avatarPartRemove").click();
   assert.equal(await $("avatarPartCount").textContent(), "5 个零件");
   await $("avatarPartSolo").uncheck();
@@ -106,7 +110,13 @@ module.exports = async function testAvatarMaterial(page) {
     assert.equal(await page.locator("#avatarParts button").count(), 5);
     await $("avatarBackground").selectOption("checker");
     await page.screenshot({ path: "/tmp/pm-workbench-avatar-material.png", fullPage: true });
+    for (const id of [0, 1, 3, 4]) {
+      await choose(id);
+      await $("avatarPartMotion").selectOption("still");
+    }
     await choose(2);
+    await $("avatarPartMotion").selectOption("flutter");
+    await $("avatarPartStrength").fill("100");
     await $("avatarPartSolo").check();
     await page.screenshot({ path: "/tmp/pm-workbench-avatar-material-part.png", fullPage: true });
     await $("avatarPartSolo").uncheck();

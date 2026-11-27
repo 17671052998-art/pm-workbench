@@ -1,14 +1,23 @@
-export const partMotions = [
-  ["still", "保持静止"], ["sweep", "流光扫过"], ["breathe", "呼吸明暗"],
-  ["twinkle", "星芒闪烁"], ["aurora", "彩光渐变"], ["float", "轻轻浮动"], ["swing", "左右摇摆"],
+import { makePinnedPart, paintPinnedPart } from "./avatar-part-warp.js";
+
+export const motionGroups = [
+  { label: "晃动与形变", options: [
+    ["swing", "左右摆荡"], ["wobble", "轻晃回弹"], ["shake", "快速抖动"],
+    ["flutter", "羽翼颤动"], ["float", "上下浮动"], ["bounce", "俏皮弹跳"], ["pop", "弹性缩放"],
+  ] },
+  { label: "光效与静止", options: [
+    ["sweep", "流光扫过"], ["breathe", "呼吸明暗"], ["twinkle", "星芒闪烁"],
+    ["aurora", "彩光渐变"], ["still", "保持静止"],
+  ] },
 ];
+export const partMotions = motionGroups.flatMap(({ options }) => options);
 const baseParts = [
   ["主环 / 其余", "sweep"], ["顶部饰件", "twinkle"], ["左侧饰件", "aurora"],
   ["右侧饰件", "aurora"], ["底部饰件", "breathe"],
 ];
 export const maxParts = 8;
 const motionAngle = Math.PI * 2;
-export const isMovingPart = (motion) => motion === "float" || motion === "swing";
+const isMovingPart = (motion) => motionGroups[0].options.some(([key]) => key === motion);
 
 function colorAt(data, p) {
   return Array.from(data.subarray(p * 4, p * 4 + 3));
@@ -170,7 +179,8 @@ export function assignMaterialPart(source, map, polygon, id, replace) {
 
 export function buildMaterialLayers(source, map, parts, makeCanvas) {
   const { width, height, data } = source;
-  const boxes = parts.map((part) => ({ ...part, left: width, top: height, right: -1, bottom: -1, touches: false }));
+  const boxes = parts.map((part) => ({ ...part, left: width, top: height, right: -1, bottom: -1, pins: [] }));
+  const joins = new Uint8Array(map.length);
   const owners = new Map(boxes.map((part) => [part.id, part]));
   for (let p = 0; p < map.length; p++) {
     if (!data[p * 4 + 3]) continue;
@@ -178,8 +188,10 @@ export function buildMaterialLayers(source, map, parts, makeCanvas) {
     const x = p % width, y = Math.floor(p / width);
     box.left = Math.min(box.left, x); box.right = Math.max(box.right, x);
     box.top = Math.min(box.top, y); box.bottom = Math.max(box.bottom, y);
-    for (const q of [x + 1 < width ? p + 1 : -1, p + width < map.length ? p + width : -1]) {
-      if (q >= 0 && data[q * 4 + 3] && map[q] !== map[p]) box.touches = owners.get(map[q]).touches = true;
+    const below = p + width < map.length;
+    for (const q of [x + 1 < width ? p + 1 : -1, below ? p + width : -1,
+      below && x > 0 ? p + width - 1 : -1, below && x + 1 < width ? p + width + 1 : -1]) {
+      if (q >= 0 && data[q * 4 + 3] && map[q] !== map[p]) joins[p] = joins[q] = 1;
     }
   }
   const layers = boxes.filter((box) => box.right >= 0);
@@ -193,6 +205,7 @@ export function buildMaterialLayers(source, map, parts, makeCanvas) {
       for (let x = layer.left; x <= layer.right; x++) {
         const p = y * width + x;
         if (map[p] !== layer.id || !data[p * 4 + 3]) continue;
+        if (joins[p]) layer.pins.push([x - layer.left, y - layer.top]);
         const i = ((y - layer.top) * layer.canvas.width + x - layer.left) * 4;
         tile.data.set(data.subarray(p * 4, p * 4 + 4), i);
       }
@@ -200,7 +213,7 @@ export function buildMaterialLayers(source, map, parts, makeCanvas) {
     ctx.putImageData(tile, 0, 0);
   }
   const pad = Math.ceil(Math.max(width, height) * .045);
-  return { width, height, layers, pad, surface: makeCanvas(width + pad * 2, height + pad * 2) };
+  return { width, height, layers, pad, makeCanvas, surface: makeCanvas(width + pad * 2, height + pad * 2) };
 }
 
 export function materialPlacement(size, width, height) {
@@ -265,6 +278,41 @@ function getSparks(canvas) {
   return Array.from({ length: Math.min(7, candidates.length) }, (_, i) => candidates[Math.floor(candidates.length * (i + .5) / Math.min(7, candidates.length))]);
 }
 
+function drawPartMovement(out, scene, layer, mode, phase, amount) {
+  const { left, top, canvas } = layer;
+  const span = Math.max(scene.width, scene.height);
+  const angle = motionAngle * phase, wave = Math.sin(angle);
+  let dx = 0, dy = 0, radians = 0, grow = 0;
+  switch (mode) {
+    case "float": dy = wave * span * .033; break;
+    case "swing": dx = wave * span * .018; radians = wave * .24; break;
+    case "wobble": radians = .18 * wave + .13 * Math.sin(2 * angle); dy = -span * .012 * Math.cos(angle); break;
+    case "shake": dx = span * .022 * Math.sin(4 * angle); dy = span * .009 * Math.sin(7 * angle); break;
+    case "flutter": radians = .24 * Math.sin(3 * angle); grow = .05 * wave; break;
+    case "bounce": dy = -span * .049 * Math.max(0, wave) ** 2; break;
+    case "pop": grow = .14 * wave; break;
+  }
+  if (layer.pins.length && !layer.warp) layer.warp = makePinnedPart(layer, span, scene.makeCanvas);
+  const reach = layer.warp?.reach;
+  const limit = reach ? reach * .46 : scene.pad - .5;
+  const radius = Math.hypot(canvas.width, canvas.height) / 2;
+  const maxOffset = Math.hypot(dx, dy) + radius * (Math.abs(radians) + Math.abs(grow));
+  const gain = amount * Math.min(1, limit / Math.max(maxOffset, .001));
+  const movement = { dx: dx * gain, dy: dy * gain, radians: radians * gain, scale: 1 + grow * gain };
+  if (layer.warp) {
+    paintPinnedPart(layer.warp, movement);
+    out.drawImage(layer.warp.surface, left - layer.warp.margin, top - layer.warp.margin);
+  } else {
+    const cx = canvas.width / 2, cy = canvas.height / 2;
+    out.save();
+    out.translate(left + cx + movement.dx, top + cy + movement.dy);
+    out.rotate(movement.radians);
+    out.scale(movement.scale, movement.scale);
+    out.drawImage(canvas, -cx, -cy);
+    out.restore();
+  }
+}
+
 export function drawMaterial(ctx, size, scene, parts, progress = 0, only = null, animate = true) {
   ctx.clearRect(0, 0, size, size);
   if (!scene) return;
@@ -276,21 +324,12 @@ export function drawMaterial(ctx, size, scene, parts, progress = 0, only = null,
   for (const layer of layers) {
     if (only !== null && layer.id !== only) continue;
     const { motion, strength } = parts.find(({ id }) => id === layer.id);
-    const mode = !animate || (layer.touches && isMovingPart(motion)) ? "still" : motion;
+    const mode = animate ? motion : "still";
     const amount = strength / 100;
     const phase = (progress + layer.id * .173) % 1;
     if (mode === "still" || !amount) out.drawImage(layer.canvas, layer.left, layer.top);
-    else if (isMovingPart(mode)) {
-      const wave = Math.sin(motionAngle * phase);
-      out.save();
-      if (mode === "float") out.translate(0, wave * Math.min(width, height) * .026 * amount);
-      else {
-        const x = (layer.left + layer.right) / 2, y = (layer.top + layer.bottom) / 2;
-        out.translate(x, y); out.rotate(wave * amount * .13); out.translate(-x, -y);
-      }
-      out.drawImage(layer.canvas, layer.left, layer.top);
-      out.restore();
-    } else out.drawImage(lightLayer(layer, mode, phase, amount), layer.left, layer.top);
+    else if (isMovingPart(mode)) drawPartMovement(out, scene, layer, mode, phase, amount);
+    else out.drawImage(lightLayer(layer, mode, phase, amount), layer.left, layer.top);
   }
   out.restore();
   const { x, y, scale } = materialPlacement(size, width, height);
@@ -301,5 +340,5 @@ export function drawMaterial(ctx, size, scene, parts, progress = 0, only = null,
 
 export function hasMaterialMotion(scene, parts) {
   return scene?.layers.some((layer) => parts.some((part) => part.id === layer.id && part.strength > 0
-    && part.motion !== "still" && !(layer.touches && isMovingPart(part.motion)))) ?? false;
+    && part.motion !== "still")) ?? false;
 }

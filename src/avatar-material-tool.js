@@ -1,6 +1,6 @@
 import {
   assignMaterialPart, autoMaterialParts, buildMaterialLayers, drawMaterial, hasMaterialMotion,
-  inspectMaterial, isMovingPart, materialPlacement, maxParts, partMotions, removeMaterialBackground,
+  inspectMaterial, materialPlacement, maxParts, motionGroups, removeMaterialBackground,
 } from "./avatar-material-art.js";
 
 export function renderAvatarMaterial() {
@@ -30,7 +30,7 @@ export function renderAvatarMaterial() {
       <div id="avatarParts" class="avatar-presets avatar-parts" role="group" aria-label="已拆分的头像框零件"></div>
       <div class="avatar-part-controls">
         <div class="avatar-fields">
-          <label>当前零件动效 <select id="avatarPartMotion">${partMotions.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+          <label>当前零件动效 <select id="avatarPartMotion">${motionGroups.map(({ label, options }) => `<optgroup label="${label}">${options.map(([key, name]) => `<option value="${key}">${name}</option>`).join("")}</optgroup>`).join("")}</select></label>
           <label>强度 <input type="range" id="avatarPartStrength" min="0" max="100" value="60"><output id="avatarPartStrengthValue" for="avatarPartStrength">60</output></label>
           <label>整圈时长 <select id="avatarMaterialDuration"><option value="1.2">1.2 秒</option><option value="2.4" selected>2.4 秒</option><option value="3.6">3.6 秒</option></select></label>
         </div>
@@ -72,23 +72,17 @@ export function mountAvatarMaterial(root, on, refresh) {
     if (!layer) return;
     const part = currentPart();
     for (const card of $("avatarParts").children) card.setAttribute("aria-pressed", String(Number(card.dataset.part) === selected));
-    const motion = $("avatarPartMotion");
-    for (const option of motion.options) option.disabled = layer.touches && isMovingPart(option.value);
-    motion.value = part.motion;
+    $("avatarPartMotion").value = part.motion;
     $("avatarPartStrength").value = part.strength;
     strengthUI();
-    $("avatarPartHint").textContent = layer.touches
-      ? "这个区域与其他零件相连。可用光效；浮动和摇摆只用于独立零件，避免露出接缝。"
-      : "该零件与其他区域不相连，可加光效、浮动或摇摆。";
+    $("avatarPartHint").textContent = layer.pins.length
+      ? "该零件连接着其他区域。晃动时会固定接缝，离接缝越远，动作越明显。"
+      : "该零件独立，可整体晃动、浮动或缩放。";
     $("avatarPartRemove").disabled = $("avatarPartOutline").disabled = selected === 0;
     $("avatarPartAdd").disabled = parts.length >= maxParts;
   }
   function rebuild(preferred = selected) {
     scene = buildMaterialLayers(source, map, parts, makeCanvas);
-    for (const layer of scene.layers) {
-      const part = parts.find(({ id }) => id === layer.id);
-      if (layer.touches && isMovingPart(part.motion)) part.motion = "still";
-    }
     selected = scene.layers.some(({ id }) => id === preferred) ? preferred : (scene.layers[0]?.id ?? 0);
     const holder = $("avatarParts");
     holder.replaceChildren();
