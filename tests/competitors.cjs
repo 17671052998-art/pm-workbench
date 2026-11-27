@@ -99,7 +99,7 @@ async function main() {
     assert.match(await page.locator("#caContent").textContent(), /40 个公司.*190 个产品.*5 篇分析.*3 篇笔记.*16 条岗位.*15 项/);
     await page.locator("#caTab-source").focus(); await page.keyboard.press("ArrowRight"); assert.equal(await page.locator("#caTab-companies").getAttribute("aria-selected"), "true");
     await page.keyboard.press("End"); assert.equal(await page.locator("#caTab-source").getAttribute("aria-selected"), "true");
-    await page.locator('[data-page="tools"]').click(); assert.equal(await page.locator(".tool-card").count(), 5);
+    await page.locator('[data-page="tools"]').click(); assert.equal(await page.locator(".tool-card").count(), 6);
     assert.equal(await page.evaluate(() => window.__archiveRevoked.includes(window.__archiveCreated.at(-1))), true);
     await page.locator('[data-page="competitors"]').click(); assert.equal(await page.locator(".ca-table tbody tr").count(), 12);
     // Existing local-mode member fixture verifies this is a normal member module, not admin settings.

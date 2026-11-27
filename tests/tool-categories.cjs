@@ -3,26 +3,27 @@ const assert = require("node:assert/strict");
 module.exports = async function testToolCategories(page) {
   const tabs = page.locator("[data-tool-tab]");
   assert.deepEqual(await tabs.evaluateAll((items) => items.map((item) => item.firstChild.textContent)), ["产品", "设计", "开发", "运营"]);
-  assert.deepEqual(await page.locator("[data-tool-count]").allTextContents(), ["1", "3", "0", "1"]);
+  assert.deepEqual(await page.locator("[data-tool-count]").allTextContents(), ["1", "5", "0", "0"]);
+  const designCards = ["avatarToolOpen", "gifToolOpen", "bgToolOpen", "designToolOpen", "wmToolOpen"];
   async function checkCategory(id, cards) {
     assert.equal(await page.locator(`#toolTab-${id}`).getAttribute("aria-selected"), "true");
     assert.equal(await page.locator('[data-tool-tab][aria-selected="true"]').count(), 1);
     assert.equal(await page.locator('[data-tool-tab][tabindex="0"]').count(), 1);
     assert.equal(await page.locator("#toolCategoryPanel").getAttribute("aria-labelledby"), `toolTab-${id}`);
     assert.deepEqual(await page.locator(".tool-card:visible").evaluateAll((items) => items.map((item) => item.id)), cards);
-    assert.equal(await page.locator("#toolCategorySummary").textContent(), `${cards.length} 个工具 · 共 5 个工具`);
+    assert.equal(await page.locator("#toolCategorySummary").textContent(), `${cards.length} 个工具 · 共 6 个工具`);
     assert.equal(await page.locator("#toolCategoryEmpty").isVisible(), cards.length === 0);
   }
   await checkCategory("product", ["axureToolOpen"]);
   await page.screenshot({ path: "/tmp/pm-workbench-tool-product.png", fullPage: true });
   await page.locator("#toolTab-design").click();
-  await checkCategory("design", ["gifToolOpen", "bgToolOpen", "designToolOpen"]);
+  await checkCategory("design", designCards);
   await page.screenshot({ path: "/tmp/pm-workbench-tool-design.png", fullPage: true });
-  for (const [open, back] of [["gifToolOpen", "gifToolBack"], ["bgToolOpen", "bgToolBack"], ["designToolOpen", "designToolBack"]]) {
+  for (const [open, back] of [["gifToolOpen", "gifToolBack"], ["bgToolOpen", "bgToolBack"], ["designToolOpen", "designToolBack"], ["wmToolOpen", "wmBack"]]) {
     await page.locator(`#${open}`).click();
     assert.equal(await page.locator("#toolCatalog").isVisible(), false);
     await page.locator(`#${back}`).click();
-    await checkCategory("design", ["gifToolOpen", "bgToolOpen", "designToolOpen"]);
+    await checkCategory("design", designCards);
     assert.equal(await page.evaluate(() => document.activeElement.id), open);
   }
   await page.locator("#toolTab-development").click();
@@ -30,15 +31,13 @@ module.exports = async function testToolCategories(page) {
   assert.equal(await page.locator("#toolCategoryEmptyTitle").textContent(), "暂无开发工具");
   await page.screenshot({ path: "/tmp/pm-workbench-tool-development.png", fullPage: true });
   await page.locator("#toolTab-operations").click();
-  await checkCategory("operations", ["wmToolOpen"]);
-  await page.locator("#wmToolOpen").click();
-  await page.locator("#wmBack").click();
-  await checkCategory("operations", ["wmToolOpen"]);
+  await checkCategory("operations", []);
+  assert.equal(await page.locator("#toolCategoryEmptyTitle").textContent(), "暂无运营工具");
   for (const [key, id, cards] of [
     ["ArrowRight", "product", ["axureToolOpen"]],
-    ["ArrowLeft", "operations", ["wmToolOpen"]],
+    ["ArrowLeft", "operations", []],
     ["Home", "product", ["axureToolOpen"]],
-    ["End", "operations", ["wmToolOpen"]],
+    ["End", "operations", []],
   ]) {
     await page.locator('[data-tool-tab][aria-selected="true"]').focus();
     await page.keyboard.press(key);

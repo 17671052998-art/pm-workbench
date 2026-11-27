@@ -2,6 +2,7 @@ import { mountBackgroundTool } from "./background-remove.js";
 import { mountDesignWorkspace, renderDesignWorkspace } from "./design-convert.js";
 import { mountWatermarkWorkspace, renderWatermarkWorkspace } from "./watermark-remove.js";
 import { mountAxureWorkspace, renderAxureWorkspace } from "./axure-tool.js";
+import { mountAvatarWorkspace, renderAvatarCard, renderAvatarWorkspace } from "./avatar-frame-tool.js";
 
 const workerURL = new URL("./gif-worker.js", document.currentScript.src);
 workerURL.search = "v=custom-timeline-1";
@@ -21,6 +22,7 @@ function render() {
       <div id="toolCategoryPanel" role="tabpanel" aria-labelledby="toolTab-product" tabindex="0">
       <div class="tool-catalog-head"><div><h2 id="toolCatalogTitle">产品工具</h2><p>选择工具后进入操作页面</p></div><span id="toolCategorySummary" aria-live="polite"></span></div>
       <div class="tool-catalog-grid">
+      ${renderAvatarCard()}
       <button id="gifToolOpen" class="tool-card" data-tool-category="design" type="button" aria-label="打开 GIF 转 SVGA 工具" hidden>
         <span class="tool-card-art" aria-hidden="true">
           <svg class="tool-card-picture" viewBox="0 0 320 160" role="img">
@@ -69,7 +71,7 @@ function render() {
         </span>
         <span class="tool-card-content"><span class="tool-card-title">设计文件互转</span><span class="tool-card-description">在浏览器内转换 XD、Sketch 和 Figma 文件，直接下载</span><span class="tool-card-meta"><span class="badge">本地转换 · 测试版</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
       </button>
-      <button id="wmToolOpen" class="tool-card" data-tool-category="operations" type="button" aria-label="打开去除文字水印工具" hidden>
+      <button id="wmToolOpen" class="tool-card" data-tool-category="design" type="button" aria-label="打开去除文字水印工具" hidden>
         <span class="tool-card-art" aria-hidden="true"><svg class="tool-card-picture" viewBox="0 0 320 160"><rect width="320" height="160" rx="18" fill="#56678d"/><rect x="35" y="29" width="250" height="102" rx="12" fill="#fff"/><path d="M55 53h130M55 67h190M55 81h148" stroke="#cbd3e4" stroke-width="7" stroke-linecap="round"/><g transform="rotate(-16 175 104)"><rect x="81" y="87" width="127" height="29" rx="5" fill="#e9ebf3"/><text x="145" y="107" fill="#8994ae" font-size="17" text-anchor="middle">WATERMARK</text></g><path d="m233 90 22 22-27 27-22-22Z" fill="#b4a6f7"/><path d="m206 117 22 22h-27l-8-8Z" fill="#6e6bea"/></svg></span>
         <span class="tool-card-content"><span class="tool-card-title">去除文字水印</span><span class="tool-card-description">批量识别低对比文字水印，支持手动框选和背景修复</span><span class="tool-card-meta"><span class="badge green">本地处理</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
       </button>
@@ -175,7 +177,8 @@ function render() {
     </section>
     ${renderDesignWorkspace()}
     ${renderWatermarkWorkspace()}
-    ${renderAxureWorkspace()}`;
+    ${renderAxureWorkspace()}
+    ${renderAvatarWorkspace()}`;
 }
 
 function mount(root) {
@@ -198,6 +201,7 @@ function mount(root) {
   const disposeDesign = mountDesignWorkspace(root, on);
   const watermark = mountWatermarkWorkspace(root, on);
   const resetAxure = mountAxureWorkspace(root, on);
+  const avatar = mountAvatarWorkspace(root, on);
   const categoryTabs = [...root.querySelectorAll("[data-tool-tab]")];
   const toolCards = [...root.querySelectorAll("[data-tool-category]")];
   function selectToolCategory(id, focus = false) {
@@ -405,7 +409,9 @@ function mount(root) {
     $("designTitle").focus();
   }
   function showCatalog() {
-    const returnTarget = !$("axureWorkspace").hidden ? $("axureToolOpen") : !$("wmWorkspace").hidden ? $("wmToolOpen") : !$("designWorkspace").hidden ? $("designToolOpen") : $("bgWorkspace").hidden ? $("gifToolOpen") : $("bgToolOpen");
+    const returnTarget = !$("avatarWorkspace").hidden ? $("avatarToolOpen") : !$("axureWorkspace").hidden ? $("axureToolOpen") : !$("wmWorkspace").hidden ? $("wmToolOpen") : !$("designWorkspace").hidden ? $("designToolOpen") : $("bgWorkspace").hidden ? $("gifToolOpen") : $("bgToolOpen");
+    if (!$("avatarWorkspace").hidden) avatar.leave();
+    $("avatarWorkspace").hidden = true;
     watermark.leave();
     resetAxure();
     $("axureWorkspace").hidden = true;
@@ -432,6 +438,13 @@ function mount(root) {
     $("axureTitle").focus();
   });
   on($("axureBack"), "click", showCatalog);
+  on($("avatarToolOpen"), "click", () => {
+    $("toolCatalog").hidden = true;
+    $("avatarWorkspace").hidden = false;
+    avatar.open();
+    $("avatarTitle").focus();
+  });
+  on($("avatarBack"), "click", showCatalog);
   on($("gifDrop"), "click", () => $("gifFile").click());
   on($("gifReplace"), "click", () => $("gifFile").click());
   on($("gifFile"), "change", (event) => choose(event.target.files[0]));
@@ -489,6 +502,7 @@ function mount(root) {
     disposeDesign();
     watermark.dispose();
     resetAxure();
+    avatar.leave();
     stopWorker();
     controller.abort();
     if (previewURL) URL.revokeObjectURL(previewURL);
