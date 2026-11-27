@@ -408,6 +408,19 @@ kbd { padding: 1px 4px; border: 1px solid #d9dde7; border-radius: 4px; color: #a
 .tool-workspace button:focus-visible, .tool-workspace a:focus-visible { outline: 3px solid #9395fa; outline-offset: 3px; }
 .tool-workspace button:disabled { cursor: not-allowed; opacity: .5; }
 .avatar-editor { display: grid; grid-template-columns: minmax(240px, .88fr) minmax(0, 1.12fr); gap: 28px; padding: 24px; }
+.avatar-modes { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 24px 0; }
+.avatar-modes button[aria-pressed="true"] { background: var(--primary-soft); border-color: #b7b6fa; color: var(--primary-dark); }
+.avatar-settings > .avatar-step { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--line); }
+#avatarLasso { cursor: crosshair; touch-action: none; }
+.avatar-matte { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.avatar-matte summary { cursor: pointer; color: #4d5870; font-size: 12px; font-weight: 600; }
+.avatar-matte-options { margin-top: 8px; }
+.avatar-matte .avatar-fields { margin-top: 8px; }
+.avatar-part-controls { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
+.avatar-part-controls .avatar-fields label:nth-child(3) { flex-basis: auto; }
+.avatar-checkbox { font-size: 12px; color: #4d5870; }
+#avatarMatteTolerance, #avatarPartStrength { width: 94px; }
+.avatar-parts .avatar-preset { overflow-wrap: anywhere; }
 .avatar-section-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; }
 .avatar-section-title h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
 .avatar-section-title > span { color: #5b647b; font-size: 12px; }

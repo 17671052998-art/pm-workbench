@@ -79,6 +79,7 @@ async function main() {
     assert.match(await page.locator("#toolCatalog").textContent(), /6 个工具/);
     await require("./tool-categories.cjs")(page);
     await require("./avatar-frame.cjs")(page);
+    await require("./avatar-material.cjs")(page);
     await require("./axure.cjs")(page);
     await page.locator("#toolTab-design").click();
     await page.locator("#designToolOpen").click();
