@@ -1,7 +1,7 @@
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame, drawAvatarPreview } from "./avatar-frame-art.js";
 import { mountAvatarMaterial, renderAvatarMaterial } from "./avatar-material-tool.js";
 
-const workerURL = new URL("./avatar-frame-worker.js?v=2", document.currentScript.src);
+const workerURL = new URL("./avatar-frame-worker.js?v=3", document.currentScript.src);
 const defaultDuration = 2.4;
 const initialSize = 240;
 
@@ -11,7 +11,7 @@ export function renderAvatarCard() {
       <defs><linearGradient id="avatarCardGradient"><stop stop-color="#141731"/><stop offset="1" stop-color="#46377f"/></linearGradient><linearGradient id="avatarRingGradient" x2="1" y2="1"><stop stop-color="#80edfc"/><stop offset=".55" stop-color="#b8a6ff"/><stop offset="1" stop-color="#6851ec"/></linearGradient></defs>
       <rect width="320" height="160" rx="18" fill="url(#avatarCardGradient)"/><circle cx="160" cy="80" r="63" fill="none" stroke="#b2adf8" stroke-opacity=".22"/><circle cx="160" cy="80" r="54" fill="#8775ff" opacity=".22"/><circle cx="160" cy="80" r="46" fill="#dbb8ed"/><circle cx="160" cy="71" r="14" fill="#fff1e6"/><path d="M133 113q4-25 27-25t27 25q-27 19-54 0" fill="#fff1e6"/><circle cx="160" cy="80" r="47" fill="none" stroke="url(#avatarRingGradient)" stroke-width="7"/><path d="m201 33 3 8 8 3-8 3-3 8-3-8-8-3 8-3Zm-84 68 3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="#d1faff"/><circle cx="83" cy="56" r="3" fill="#b3a3ff"/><circle cx="237" cy="104" r="3" fill="#b3a3ff"/>
     </svg></span>
-    <span class="tool-card-content"><span class="tool-card-title">动效头像框</span><span class="tool-card-description">导入静态框拆件加动效，或从模板开始，导出透明 SVGA / PNG</span><span class="tool-card-meta"><span class="badge green">本地制作</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
+    <span class="tool-card-content"><span class="tool-card-title">动效头像框</span><span class="tool-card-description">导入静态框拆件加动效，或从模板开始，支持 SVGA / WebP / PNG</span><span class="tool-card-meta"><span class="badge green">本地制作</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
   </button>`;
 }
 
@@ -76,6 +76,7 @@ export function renderAvatarWorkspace() {
           <p id="avatarExportInfo" class="tool-hint"></p>
           <div class="avatar-export-actions">
             <button id="avatarSVGA" class="btn primary" type="button">下载动效 SVGA</button>
+            <button id="avatarWebp" class="btn secondary" type="button">下载 WebP</button>
             <button id="avatarPNG" class="btn secondary" type="button">下载静态 PNG</button>
             <button id="avatarZip" class="btn secondary" type="button" hidden>下载零件 PNG 包</button>
             <button id="avatarCancel" class="btn secondary" type="button" hidden>取消导出</button>
@@ -147,7 +148,7 @@ export function mountAvatarWorkspace(root, on) {
     if (open && playing && moving()) animation = requestAnimationFrame(tick);
   }
   function syncExportButtons() {
-    $("avatarSVGA").disabled = $("avatarPNG").disabled = $("avatarZip").disabled = !ready() || editing() || !!worker;
+    $("avatarSVGA").disabled = $("avatarWebp").disabled = $("avatarPNG").disabled = $("avatarZip").disabled = !ready() || editing() || !!worker;
   }
   function stopExport() {
     worker?.terminate();
@@ -173,8 +174,8 @@ export function mountAvatarWorkspace(root, on) {
     $("avatarExportInfo").textContent = !ready() ? "请先上传头像框素材。"
       : editing() ? "请先应用或取消选区，再导出。"
       : !moving()
-      ? "仅导出透明边框。静止模式的 SVGA 为单帧，PNG 也为同一画面。"
-      : `仅导出透明边框。SVGA 2.0 · ${avatarFPS} FPS · ${Math.round(duration() * avatarFPS)} 帧；PNG 为首帧。`;
+      ? "仅导出透明边框。静止模式下 SVGA、WebP、PNG 均为单帧。"
+      : `仅导出透明边框。SVGA 2.0 与 WebP：${avatarFPS} FPS · ${Math.round(duration() * avatarFPS)} 帧；PNG：首帧。`;
     refreshPortrait();
     elapsed = 0;
     paint(0);
@@ -260,7 +261,8 @@ export function mountAvatarWorkspace(root, on) {
         if (!data.bytes) { $("avatarProgress").value = data.progress; return; }
         stopExport();
         const link = $("avatarDownload");
-        downloadURL = URL.createObjectURL(new Blob([data.bytes], { type: format === "png" ? "image/png" : format === "zip" ? "application/zip" : "application/octet-stream" }));
+        const mime = { png: "image/png", webp: "image/webp", zip: "application/zip", svga: "application/octet-stream" };
+        downloadURL = URL.createObjectURL(new Blob([data.bytes], { type: mime[format] }));
         link.href = downloadURL;
         link.download = materialMode ? `头像框-素材${format === "zip" ? "-零件" : "-" + current.size}.${format}` : `头像框-${template.name}-${current.size}.${format}`;
         link.hidden = false;
@@ -295,6 +297,7 @@ export function mountAvatarWorkspace(root, on) {
     $("avatarUpload").focus();
   });
   on($("avatarSVGA"), "click", () => exportFrame("svga"));
+  on($("avatarWebp"), "click", () => exportFrame("webp"));
   on($("avatarPNG"), "click", () => exportFrame("png"));
   on($("avatarZip"), "click", () => exportFrame("zip"));
   on($("avatarCancel"), "click", () => { stopExport(); status("avatarStatus", "已取消，可以重新导出。"); $("avatarSVGA").focus(); });

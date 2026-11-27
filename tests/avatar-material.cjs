@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const { unzipSync } = require("fflate");
 const { createCanvas } = require("@napi-rs/canvas");
+const verifyWebPDownload = require("./avatar-webp.cjs");
 
 function fixture(opaque = false) {
   const canvas = createCanvas(240, 240);
@@ -95,6 +96,7 @@ module.exports = async function testAvatarMaterial(page) {
   }, png.bytes.toString("base64"));
   assert.deepEqual([result[0], result[1], result[2], result[4]], [20, 24, 160, true]);
   assert.ok(result[3] > 15);
+  await verifyWebPDownload(page, 160, 24);
 
   if (process.env.AVATAR_SAMPLE_FILE) {
     await input("reference-frame.png", await fs.readFile(process.env.AVATAR_SAMPLE_FILE));
@@ -110,6 +112,8 @@ module.exports = async function testAvatarMaterial(page) {
     await $("avatarPartSolo").uncheck();
     const actual = await download("avatarSVGA");
     assert.ok(actual.bytes.length > 1000);
+    await $("avatarSize").selectOption("240");
+    await verifyWebPDownload(page, 240, 24);
   }
   await $("avatarModeTemplate").click();
   assert.equal(await $("avatarTemplateSettings").isVisible(), true);

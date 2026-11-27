@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const verifyWebPDownload = require("./avatar-webp.cjs");
 
 module.exports = async function testAvatarFrame(page) {
   const $ = (id) => page.locator("#" + id);
@@ -91,12 +92,14 @@ module.exports = async function testAvatarFrame(page) {
   assert.equal(movie.pixels.length, 24);
   assert.ok(movie.pixels.every(([center, corner, ring]) => center === 0 && corner === 0 && ring > 200));
   assert.deepEqual(movie.visibleFrames, Array.from({ length: 24 }, (_, i) => [i]));
+  await verifyWebPDownload(page, 160, 24);
   await $("avatarMotion").selectOption("still");
   assert.equal(await $("avatarDuration").isDisabled(), true);
   assert.equal(await $("avatarDownload").isVisible(), false);
   await download("avatarSVGA");
   const stillFrames = await page.evaluate(async () => (await new Promise((resolve, reject) => new SVGA.Parser().load(document.querySelector("#avatarDownload").href, resolve, reject))).frames);
   assert.equal(stillFrames, 1);
+  await verifyWebPDownload(page, 160, 1);
   await $("avatarRemove").click();
   assert.equal(await $("avatarRemove").isVisible(), false);
   await $("avatarBack").click();

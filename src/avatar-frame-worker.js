@@ -1,6 +1,7 @@
 import { deflate } from "pako";
 import { zipSync } from "fflate";
 import { MovieEntity } from "./svga-schema.js";
+import { packAnimatedWebP } from "./avatar-webp.js";
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
 
@@ -25,36 +26,50 @@ self.onmessage = async ({ data: { settings, format, material } }) => {
       || !avatarPresets.some((item) => item.id === id) || !avatarMotions.some(([key]) => key === motion)
       || !Number.isInteger(width) || width < 3 || width > 9 || !Array.isArray(colors)
       || colors.length !== 2 || !colors.every((color) => /^#[0-9a-f]{6}$/i.test(color))
-      || !["png", "svga", ...(material ? ["zip"] : [])].includes(format)) throw new Error("导出设置有误，请重新选择。");
+      || !["png", "svga", "webp", ...(material ? ["zip"] : [])].includes(format)) throw new Error("导出设置有误，请重新选择。");
     if (typeof OffscreenCanvas === "undefined") throw new Error("当前浏览器不支持导出，请使用新版 Chrome 或 Edge。");
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext("2d");
     const scene = material ? readMaterial(material) : null;
-    const png = async (phase, only = null) => {
+    const animated = scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
+    const frames = animated ? Math.round(duration * avatarFPS) : 1;
+    const render = (phase, only = null) => {
       if (scene) drawMaterial(ctx, size, scene, material.parts, phase, only, only === null);
       else drawAvatarFrame(ctx, size, settings, phase);
+    };
+    const png = async (phase, only = null) => {
+      render(phase, only);
       return new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
     };
+    const progress = (i, total) => self.postMessage({ progress: Math.round((i + 1) / total * 95) });
     let bytes;
     if (format === "png") {
       bytes = await png(0);
+    } else if (format === "webp") {
+      const images = [];
+      for (let i = 0; i < frames; i++) {
+        render(i / frames);
+        const blob = await canvas.convertToBlob({ type: "image/webp", quality: .95 });
+        if (blob.type !== "image/webp") throw new Error("当前浏览器不支持 WebP 编码，请使用新版 Chrome 或 Edge。");
+        images.push(new Uint8Array(await blob.arrayBuffer()));
+        if (i % 4 === 0 || i === frames - 1) progress(i, frames);
+      }
+      bytes = frames === 1 ? images[0] : packAnimatedWebP(images, size, size, 1000 / avatarFPS);
     } else if (format === "zip") {
       const files = {};
       for (const [index, layer] of scene.layers.entries()) {
         files[`${index + 1}-${layer.name.replace(/[\\/:*?"<>|]/g, "-")}.png`] = await png(0, layer.id);
-        self.postMessage({ progress: Math.round((index + 1) / scene.layers.length * 95) });
+        progress(index, scene.layers.length);
       }
       bytes = zipSync(files, { level: 0 });
     } else {
-      const animated = scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
-      const frames = animated ? Math.round(duration * avatarFPS) : 1;
       const movie = { version: "2.0", params: { viewBoxWidth: size, viewBoxHeight: size, fps: avatarFPS, frames }, images: {}, sprites: [] };
       const visible = { alpha: 1, layout: { x: 0, y: 0, width: size, height: size }, transform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 } };
       for (let i = 0; i < frames; i++) {
         const key = "frame_" + i;
         movie.images[key] = await png(i / frames);
         movie.sprites.push({ imageKey: key, frames: Array.from({ length: frames }, (_, j) => j === i ? visible : { alpha: 0 }) });
-        if (i % 4 === 0 || i === frames - 1) self.postMessage({ progress: Math.round((i + 1) / frames * 95) });
+        if (i % 4 === 0 || i === frames - 1) progress(i, frames);
       }
       bytes = deflate(MovieEntity.encode(MovieEntity.create(movie)).finish());
     }
