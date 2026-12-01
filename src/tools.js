@@ -3,6 +3,7 @@ import { mountDesignWorkspace, renderDesignWorkspace } from "./design-convert.js
 import { mountWatermarkWorkspace, renderWatermarkWorkspace } from "./watermark-remove.js";
 import { mountAxureWorkspace, renderAxureWorkspace } from "./axure-tool.js";
 import { mountAvatarWorkspace, renderAvatarCard, renderAvatarWorkspace } from "./avatar-frame-tool.js";
+import { mountRide, renderRideCard, renderRideWorkspace } from "./ride-tool.js";
 
 const workerURL = new URL("./gif-worker.js", document.currentScript.src);
 workerURL.search = "v=custom-timeline-1";
@@ -23,6 +24,7 @@ function render() {
       <div class="tool-catalog-head"><div><h2 id="toolCatalogTitle">产品工具</h2><p>选择工具后进入操作页面</p></div><span id="toolCategorySummary" aria-live="polite"></span></div>
       <div class="tool-catalog-grid">
       ${renderAvatarCard()}
+      ${renderRideCard()}
       <button id="gifToolOpen" class="tool-card" data-tool-category="design" type="button" aria-label="打开 GIF 转 SVGA 工具" hidden>
         <span class="tool-card-art" aria-hidden="true">
           <svg class="tool-card-picture" viewBox="0 0 320 160" role="img">
@@ -178,7 +180,8 @@ function render() {
     ${renderDesignWorkspace()}
     ${renderWatermarkWorkspace()}
     ${renderAxureWorkspace()}
-    ${renderAvatarWorkspace()}`;
+    ${renderAvatarWorkspace()}
+    ${renderRideWorkspace()}`;
 }
 
 function mount(root) {
@@ -202,6 +205,7 @@ function mount(root) {
   const watermark = mountWatermarkWorkspace(root, on);
   const resetAxure = mountAxureWorkspace(root, on);
   const avatar = mountAvatarWorkspace(root, on);
+  const ride = mountRide(root, on);
   const categoryTabs = [...root.querySelectorAll("[data-tool-tab]")];
   const toolCards = [...root.querySelectorAll("[data-tool-category]")];
   function selectToolCategory(id, focus = false) {
@@ -409,7 +413,9 @@ function mount(root) {
     $("designTitle").focus();
   }
   function showCatalog() {
-    const returnTarget = !$("avatarWorkspace").hidden ? $("avatarToolOpen") : !$("axureWorkspace").hidden ? $("axureToolOpen") : !$("wmWorkspace").hidden ? $("wmToolOpen") : !$("designWorkspace").hidden ? $("designToolOpen") : $("bgWorkspace").hidden ? $("gifToolOpen") : $("bgToolOpen");
+    const returnTarget = !$("rideWorkspace").hidden ? $("rideToolOpen") : !$("avatarWorkspace").hidden ? $("avatarToolOpen") : !$("axureWorkspace").hidden ? $("axureToolOpen") : !$("wmWorkspace").hidden ? $("wmToolOpen") : !$("designWorkspace").hidden ? $("designToolOpen") : $("bgWorkspace").hidden ? $("gifToolOpen") : $("bgToolOpen");
+    if (!$("rideWorkspace").hidden) ride.leave();
+    $("rideWorkspace").hidden = true;
     if (!$("avatarWorkspace").hidden) avatar.leave();
     $("avatarWorkspace").hidden = true;
     watermark.leave();
@@ -445,6 +451,12 @@ function mount(root) {
     $("avatarTitle").focus();
   });
   on($("avatarBack"), "click", showCatalog);
+  on($("rideToolOpen"), "click", () => {
+    $("toolCatalog").hidden = true;
+    $("rideWorkspace").hidden = false;
+    $("rideTitle").focus();
+  });
+  on($("rideBack"), "click", showCatalog);
   on($("gifDrop"), "click", () => $("gifFile").click());
   on($("gifReplace"), "click", () => $("gifFile").click());
   on($("gifFile"), "change", (event) => choose(event.target.files[0]));
@@ -503,6 +515,7 @@ function mount(root) {
     watermark.dispose();
     resetAxure();
     avatar.leave();
+    ride.leave();
     stopWorker();
     controller.abort();
     if (previewURL) URL.revokeObjectURL(previewURL);

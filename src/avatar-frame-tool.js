@@ -1,7 +1,7 @@
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame, drawAvatarPreview } from "./avatar-frame-art.js";
 import { mountAvatarMaterial, renderAvatarMaterial } from "./avatar-material-tool.js";
 
-const workerURL = new URL("./avatar-frame-worker.js?v=4", document.currentScript.src);
+const workerURL = new URL("./avatar-frame-worker.js?v=5", document.currentScript.src);
 const defaultDuration = 2.4;
 const initialSize = 240;
 

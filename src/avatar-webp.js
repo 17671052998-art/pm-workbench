@@ -53,7 +53,7 @@ export function packAnimatedWebP(frames, width, height, frameMS) {
     header(offset, "ANMF", sizes[i]);
     put24(out, offset + 14, width - 1);
     put24(out, offset + 17, height - 1);
-    put24(out, offset + 20, frameMS);
+    put24(out, offset + 20, Math.round((i + 1) * frameMS) - Math.round(i * frameMS));
     out[offset + 23] = 0x02; // Replace the previous frame, including its alpha.
     offset += 24;
     for (const chunk of chunks) {
