@@ -421,7 +421,13 @@ kbd { padding: 1px 4px; border: 1px solid #d9dde7; border-radius: 4px; color: #a
 .ride-media canvas { position: relative; z-index: 1; display: block; width: 100%; height: auto; pointer-events: none; }
 .ride-media.is-picking { cursor: crosshair; outline: 2px dashed #a9a5ff; outline-offset: 3px; }
 .ride-marker { display: grid; position: absolute; z-index: 2; place-items: center; padding: 0; border: 2px solid #ddd6ff; border-radius: 50%; overflow: hidden; color: #fff; background: #5753a4; box-shadow: 0 0 0 1px #262446; cursor: grab; touch-action: none; }
-.ride-marker.is-behind { z-index: 0; }
+.ride-marker.is-frame-anchor { background: transparent; border-style: dashed; }
+.ride-marker.is-frame-anchor svg, .ride-marker.is-frame-anchor img { display: none; }
+.ride-frame-preview { position: absolute; z-index: 3; object-fit: fill; pointer-events: none; }
+.ride-media.is-picking-watermark { cursor: crosshair; touch-action: none; outline: 2px dashed #a9a5ff; outline-offset: 3px; }
+.ride-wm-overlay { position: absolute; z-index: 4; inset: 0; pointer-events: none; }
+.ride-wm-overlay span { position: absolute; border: 2px solid #b9bbff; background: #5256df55; color: #fff; font-size: 11px; }
+.ride-extra[open] summary { margin-bottom: 8px; }
 .ride-marker:active { cursor: grabbing; }
 .ride-marker svg, .ride-marker img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ride-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

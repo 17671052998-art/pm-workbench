@@ -1,7 +1,9 @@
 import { detectRideMatte, isRideKey, keyRideFrame, rideAvatarBox, rideColors, rideDimensions, rideLimits } from "./ride-art.js";
 import { drawRideDemo, rideDemo } from "./ride-demo.js";
+import { decodeYYHalves, repairRideWatermarks, rideFrameBox, validRideWatermarks, yyRide } from "./ride-compositing.js";
 
-const workerURL = new URL("./ride-worker.js?v=1", document.currentScript.src);
+const workerURL = new URL("./ride-worker.js?v=2", document.currentScript.src);
+const yyWorkerURL = new URL("./ride-yy-worker.js?v=1", document.currentScript.src);
 const maxClip = rideLimits.seconds;
 const fit = (value, min, max) => Math.min(max, Math.max(min, value));
 const seconds = (value) => value.toFixed(2) + " 秒";
@@ -19,7 +21,7 @@ export function renderRideCard() {
       <circle cx="115" cy="109" r="13" fill="#22274c" stroke="#9aeaff" stroke-width="3"/><circle cx="240" cy="109" r="13" fill="#22274c" stroke="#9aeaff" stroke-width="3"/>
       <circle cx="63" cy="51" r="20" fill="#5757a8" stroke="#afa8ff" stroke-width="2"/><circle cx="63" cy="46" r="5.5" fill="#e7e8ff"/><path d="M53 61q2-9 10-9t10 9" fill="#e7e8ff"/><path d="M90 52h25" stroke="#ada4fb" stroke-width="2" stroke-dasharray="3 4"/>
     </svg></span>
-    <span class="tool-card-content"><span class="tool-card-title">直播座驾设计</span><span class="tool-card-description">视频去底、拖放用户头像位，下载带头像 Key 的 SVGA</span><span class="tool-card-meta"><span class="badge green">本地制作</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
+    <span class="tool-card-content"><span class="tool-card-title">直播座驾设计</span><span class="tool-card-description">视频去底、去水印、配乐与头像框，导出 YY MP4 或 SVGA</span><span class="tool-card-meta"><span class="badge green">本地制作</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
   </button>`;
 }
 
@@ -40,6 +42,8 @@ export function renderRideWorkspace() {
             <button id="rideAvatarMarker" class="ride-marker" type="button" aria-label="头像位置，可拖动或按方向键移动" title="拖动调整头像位置">
               ${portraitIcon}<img id="rideAvatarImage" alt="" hidden>
             </button>
+            <img id="rideFramePreview" class="ride-frame-preview" alt="已上传的头像框" hidden>
+            <div id="rideWatermarkOverlay" class="ride-wm-overlay" aria-hidden="true" hidden></div>
           </div>
         </div>
         <div id="ridePreviewTools" hidden>
@@ -52,6 +56,7 @@ export function renderRideWorkspace() {
           <p id="ridePreviewHelp" class="tool-hint">拖动圆形头像位，放到座驾想展示头像的地方。</p>
         </div>
         <video id="rideVideo" muted playsinline preload="auto" hidden></video>
+        <audio id="rideMusicPreview" preload="metadata" hidden></audio>
       </section>
       <div>
         <fieldset id="rideDesign" class="ride-design">
@@ -60,6 +65,7 @@ export function renderRideWorkspace() {
             <div class="ride-row"><input id="rideFile" class="tool-file-input" type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" tabindex="-1" aria-label="选择座驾视频"><button id="ridePick" class="btn primary" type="button">选择视频</button><button id="rideDemo" class="btn secondary" type="button">试用示例</button></div>
             <p class="tool-hint" id="rideSourceInfo">支持浏览器可播放的 MP4、WebM、MOV，最大 80 MB。</p>
             <p id="rideSourceStatus" class="tool-status" role="status" hidden></p>
+            <details id="rideAlphaSettings" class="ride-details" hidden><summary>素材透明格式</summary><label class="ride-enable"><input id="rideYYInput" type="checkbox"> 素材已是 YY 左彩右遮罩</label><p class="tool-hint">开启后直接还原右侧遮罩，不再按颜色去底。</p></details>
             <details id="rideTrim" class="ride-details" hidden><summary>裁剪片段</summary><div class="ride-field-grid"><label class="form-label">开始（秒）<input id="rideStart" type="number" min="0" value="0" step="0.01"></label><label class="form-label">结束（秒）<input id="rideEnd" type="number" min="0" step="0.01"></label></div><p class="tool-hint">单次最多导出 8 秒。较长的视频默认取前 8 秒，可改用其他片段。</p></details>
           </section>
           <section class="avatar-step" aria-labelledby="rideMatteTitle">
@@ -73,9 +79,13 @@ export function renderRideWorkspace() {
               <label class="form-label ride-color-label">自定义底色<input id="rideColor" value="#00c532" type="color"></label>
               <label class="form-label ride-tune">去底强度 <output id="rideStrengthValue" for="rideStrength">35</output><input id="rideStrength" min="0" max="100" value="35" type="range"></label>
             </div><p class="tool-hint">有残边可以稍微加大强度；主体也被去掉时请调低。</p></details>
+            <details class="ride-details" id="rideWatermarkSettings"><summary>视频去水印</summary>
+              <div class="ride-row"><button id="rideWatermarkPick" class="btn secondary" type="button" aria-pressed="false" disabled>框选水印</button><button id="rideWatermarkClear" class="avatar-reset" type="button" hidden>清除选区</button></div>
+              <p id="rideWatermarkStatus" class="tool-hint" role="status">在预览上框住固定水印，逐帧用周边像素修补。最多 3 处。</p>
+            </details>
           </section>
           <section class="avatar-step" aria-labelledby="rideAvatarTitle">
-            <div class="avatar-section-title"><h3 id="rideAvatarTitle"><span class="avatar-step-num">3</span> 添加用户头像</h3><label class="ride-enable"><input id="rideAvatarOn" type="checkbox" checked> 启用头像位</label></div>
+            <div class="avatar-section-title"><h3 id="rideAvatarTitle"><span class="avatar-step-num">3</span> 头像、头像框与配乐</h3><label class="ride-enable"><input id="rideAvatarOn" type="checkbox" checked> 启用头像位</label></div>
             <div id="rideAvatarFields">
               <div class="ride-field-grid">
                 <label class="form-label">头像 Key<input id="rideKey" value="avatar" maxlength="40" spellcheck="false" autocomplete="off" aria-describedby="rideKeyHelp"></label>
@@ -84,8 +94,20 @@ export function renderRideWorkspace() {
               <p id="rideKeyHelp" class="tool-hint">Key 就是客户端替换头像用的名字。不知道填什么时，保留 avatar。</p>
               <div class="ride-row"><input id="rideAvatarFile" class="tool-file-input" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-label="选择试戴头像"><button id="rideAvatarPick" class="btn secondary" type="button">换张头像试戴</button><button id="rideAvatarReset" class="avatar-reset" type="button" hidden>恢复示例头像</button></div>
               <p id="rideAvatarStatus" class="tool-status" role="status" hidden></p>
-              <details class="ride-details"><summary>头像层级</summary><label class="form-label">放在<select id="rideAvatarLayer"><option value="front">座驾前面（推荐）</option><option value="behind">座驾后面</option></select></label></details>
             </div>
+            <details class="ride-details ride-extra"><summary>上传头像框</summary>
+              <div class="ride-row"><input id="rideFrameFile" class="tool-file-input" type="file" accept="image/png,image/webp" tabindex="-1" aria-label="选择头像框文件"><button id="rideFramePick" class="btn secondary" type="button">选择头像框</button><button id="rideFrameRemove" class="avatar-reset" type="button" hidden>移除头像框</button></div>
+              <p id="rideFrameStatus" class="tool-hint" role="status">支持静态透明 PNG、WebP，最大 10 MB。框随头像一起移动。</p>
+              <div id="rideFrameFields" class="ride-field-grid" hidden>
+                <label class="form-label">头像框 Key<input id="rideFrameKey" value="avatar_frame" maxlength="40" spellcheck="false" aria-describedby="rideFrameStatus"></label>
+                <label class="form-label ride-tune">框大小 <output id="rideFrameScaleValue" for="rideFrameScale">130%</output><input id="rideFrameScale" type="range" min="85" max="200" value="130" step="1"></label>
+              </div>
+            </details>
+            <details class="ride-details ride-extra"><summary>添加背景音乐</summary>
+              <div class="ride-row"><input id="rideMusicFile" class="tool-file-input" type="file" accept="audio/*,.m4a,.aac,.wav,.mp3" tabindex="-1" aria-label="选择配乐文件"><button id="rideMusicPick" class="btn secondary" type="button">选择音乐</button><button id="rideMusicRemove" class="avatar-reset" type="button" hidden>移除音乐</button></div>
+              <p id="rideMusicStatus" class="tool-hint" role="status">支持浏览器可读取的 MP3、WAV、M4A 等，最大 15 MB。音乐只合成到 YY MP4。</p>
+              <label class="form-label ride-tune" id="rideMusicLevelField" hidden>配乐音量 <output id="rideMusicLevelValue" for="rideMusicLevel">75%</output><input id="rideMusicLevel" type="range" min="0" max="100" value="75"></label>
+            </details>
           </section>
           <details class="ride-details ride-export-options"><summary>导出设置</summary><div class="ride-field-grid">
             <label class="form-label">最长边<select id="rideSize"><option value="360">360 px</option><option value="480" selected>480 px（推荐）</option><option value="720">720 px</option></select></label>
@@ -94,10 +116,11 @@ export function renderRideWorkspace() {
         </fieldset>
         <div class="ride-export-bar">
           <p class="tool-hint" id="rideOutputInfo">导入视频后即可导出。</p>
-          <div class="ride-row"><button id="rideSVGA" class="btn primary" type="button" disabled>下载 SVGA</button><button id="rideWebP" class="btn secondary" type="button" disabled>下载动效 WebP</button><button id="ridePNG" class="btn secondary" type="button" disabled>下载首帧 PNG</button><button id="rideCancel" class="btn secondary" type="button" hidden>取消导出</button></div>
+          <div class="ride-row"><button id="rideYY" class="btn primary" type="button" disabled>下载 YY MP4</button><button id="rideSVGA" class="btn secondary" type="button" disabled>下载 SVGA</button><button id="rideWebP" class="btn secondary" type="button" disabled>下载动效 WebP</button><button id="ridePNG" class="btn secondary" type="button" disabled>下载首帧 PNG</button><button id="rideCancel" class="btn secondary" type="button" hidden>取消导出</button></div>
+          <p class="tool-hint">YY MP4 固定为左彩右遮罩、1200 × 1300、24 FPS、5 秒。不足 5 秒时保留末帧，超过时取前 5 秒。</p>
           <progress id="rideProgress" max="100" value="0" aria-label="导出进度" hidden></progress>
           <p id="rideStatus" class="tool-status" role="status" hidden></p>
-          <div class="ride-row"><a id="rideDownload" class="btn secondary" hidden>重新下载</a><button id="rideCopy" class="btn secondary" type="button" hidden>复制头像 Key</button></div>
+          <div class="ride-row"><a id="rideDownload" class="btn secondary" hidden>重新下载</a><button id="rideCopy" class="btn secondary" type="button" hidden>复制图层 Key</button></div>
           <p id="rideHandoff" class="tool-hint" hidden></p>
         </div>
       </div>
@@ -128,6 +151,7 @@ function awaitEvent(target, eventName, signal, action = () => {}) {
 export function mountRide(root, on) {
   const $ = (id) => root.querySelector("#" + id);
   const video = $("rideVideo"), canvas = $("rideCanvas"), marker = $("rideAvatarMarker");
+  const audio = $("rideMusicPreview"), packedInput = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   const status = (id, message, error = false) => {
     const target = $(id);
@@ -138,16 +162,29 @@ export function mountRide(root, on) {
 
   let source = null, mediaURL = null, load = null, task = null, downloadURL = null;
   let photoURL = null, pendingPhoto = null;
+  let framePhoto = null, pendingFrame = null, music = null, musicToken = 0, musicLoading = false;
   let autoColor = null, picking = false;
+  let watermarks = [], marking = false, markDrag = null;
   let playing = false, raf = 0, lastPaint = 0, playOrigin = 0, time = 0;
   let position = { x: .49, y: .4 }, dragging = null;
 
   const fps = () => Number($("rideFps").value);
   const avatar = () => ({
-    key: $("rideKey").value.trim(), ...position, size: Number($("rideAvatarSize").value), layer: $("rideAvatarLayer").value,
+    key: $("rideKey").value.trim(), ...position, size: Number($("rideAvatarSize").value),
   });
-  const dimensions = () => rideDimensions(source.width, source.height, Number($("rideSize").value));
+  const frameKey = () => $("rideFrameKey").value.trim();
+  const frameScale = () => Number($("rideFrameScale").value);
+  const keys = () => [...($("rideAvatarOn").checked ? [avatar().key] : []), ...(framePhoto ? [frameKey()] : [])];
+  const validKeys = () => keys().every(isRideKey) && new Set(keys().map((key) => key.toLowerCase())).size === keys().length;
+  const yyInput = () => !!source && !source.demo && source.width % 2 === 0 && $("rideYYInput").checked;
+  const sourceWidth = () => yyInput() ? source.width / 2 : source.width;
+  function dimensions(yy = false) {
+    if (!yy) return rideDimensions(sourceWidth(), source.height, Number($("rideSize").value));
+    const scale = Math.min(yyRide.colorWidth / sourceWidth(), yyRide.height / source.height);
+    return { width: Math.max(1, Math.round(sourceWidth() * scale)), height: Math.max(1, Math.round(source.height * scale)) };
+  }
   function matte() {
+    if (yyInput()) return null;
     const mode = $("rideMatte").value;
     if (mode === "auto") return autoColor?.color ?? null;
     if (mode === "custom") return $("rideColor").value;
@@ -174,8 +211,32 @@ export function mountRide(root, on) {
     $("ridePreviewHelp").textContent = value ? "在原视频画面上点一下背景颜色。按 Esc 可取消。"
       : "拖动圆形头像位，也可以用方向键微调。";
   }
+  function showMarking(value) {
+    marking = value;
+    markDrag = null;
+    $("rideWatermarkPick").setAttribute("aria-pressed", String(value));
+    $("rideMediaBox").classList.toggle("is-picking-watermark", value);
+    $("ridePreviewHelp").textContent = value ? "在预览上拖出一个框，刚好盖住水印。按 Esc 退出。"
+      : "拖动圆形头像位，也可以用方向键微调。";
+    paintBoxes();
+  }
+  function paintBoxes() {
+    const overlay = $("rideWatermarkOverlay");
+    overlay.hidden = !marking;
+    const boxes = markDrag?.box ? [...watermarks, markDrag.box] : watermarks;
+    overlay.replaceChildren(...boxes.map(({ x, y, w, h }, i) => {
+      const box = document.createElement("span");
+      box.style.cssText = `left:${100 * x}%;top:${100 * y}%;width:${100 * w}%;height:${100 * h}%`;
+      box.textContent = String(i + 1);
+      return box;
+    }));
+  }
   function syncMarker() {
-    marker.hidden = !source || !$("rideAvatarOn").checked || picking || $("rideOriginal").checked;
+    const enabled = $("rideAvatarOn").checked;
+    const clean = !source || picking || marking || $("rideOriginal").checked;
+    marker.hidden = clean || (!enabled && !framePhoto);
+    marker.classList.toggle("is-frame-anchor", !enabled);
+    $("rideFramePreview").hidden = clean || !framePhoto;
     if (!source) return;
     const { width, height } = dimensions();
     const current = avatar();
@@ -184,7 +245,14 @@ export function mountRide(root, on) {
     marker.style.top = y / height * 100 + "%";
     marker.style.width = diameter / width * 100 + "%";
     marker.style.height = diameter / height * 100 + "%";
-    marker.classList.toggle("is-behind", current.layer === "behind");
+    if (framePhoto) {
+      const box = rideFrameBox({ x, y, diameter }, framePhoto.width, framePhoto.height, frameScale());
+      const el = $("rideFramePreview");
+      el.style.left = box.x / width * 100 + "%";
+      el.style.top = box.y / height * 100 + "%";
+      el.style.width = box.width / width * 100 + "%";
+      el.style.height = box.height / height * 100 + "%";
+    }
   }
   function sync() {
     const trimmed = clip(), key = avatar().key, enabled = $("rideAvatarOn").checked;
@@ -192,32 +260,47 @@ export function mountRide(root, on) {
     $("ridePick").disabled = $("rideDemo").disabled = $("rideDemoEmpty").disabled = !!load;
     $("rideEmpty").hidden = !!source;
     $("rideMediaBox").hidden = $("ridePreviewTools").hidden = $("rideTrim").hidden = !source;
+    $("rideAlphaSettings").hidden = !source || source.demo || source.width % 2 !== 0;
     $("ridePlay").textContent = playing ? "暂停" : "播放";
     $("ridePlay").disabled = $("rideTimeline").disabled = !source || !!task;
-    $("rideSample").disabled = !source || !!task;
+    $("rideSample").disabled = !source || yyInput() || !!task;
+    $("rideMatte").disabled = yyInput();
+    $("rideWatermarkPick").disabled = !source || !!task || (watermarks.length >= 3 && !marking);
+    $("rideWatermarkClear").hidden = !watermarks.length;
     $("rideAvatarFields").hidden = !enabled;
     $("rideAvatarSizeValue").value = avatar().size + "%";
     $("rideStrengthValue").value = $("rideStrength").value;
+    $("rideFrameFields").hidden = $("rideFrameRemove").hidden = !framePhoto;
+    $("rideFrameScaleValue").value = frameScale() + "%";
+    $("rideFrameKey").setAttribute("aria-invalid", String(!!framePhoto && !validKeys()));
+    $("rideMusicLevelField").hidden = $("rideMusicRemove").hidden = !music;
+    $("rideMusicLevelValue").value = $("rideMusicLevel").value + "%";
     $("ridePreviewLabel").textContent = source ? ($("rideOriginal").checked || picking ? "原视频" : "处理效果") : load ? "正在读取" : "等待导入";
     $("rideKey").setAttribute("aria-invalid", String(enabled && !isRideKey(key)));
     $("rideKeyHelp").textContent = isRideKey(key) ? "客户端用这个名字替换头像，不知道填什么时保留 avatar。"
       : "请以字母开头，只使用字母、数字、下划线或短横线，不超过 40 位；不要使用保留名称。";
-    $("rideMatteHint").textContent = $("rideMatte").value === "auto" && source
+    $("rideMatteHint").textContent = yyInput() ? "已用右侧遮罩还原透明画面。" : $("rideMatte").value === "auto" && source
       ? (autoColor ? "检测到" + autoColor.type + "，已自动去底。" : "未识别到常见纯色底，保留原画面。可手动取色。")
       : "适合绿幕、蓝幕或近纯色背景，复杂场景不做人物识别。";
-    $("rideSVGA").disabled = !trimmed || !!task || (enabled && !isRideKey(key));
-    $("rideWebP").disabled = $("ridePNG").disabled = !trimmed || !!task;
+    const unavailable = !trimmed || !!task || !!pendingFrame;
+    $("rideSVGA").disabled = unavailable || !validKeys();
+    $("rideWebP").disabled = $("ridePNG").disabled = unavailable;
+    $("rideYY").disabled = unavailable || musicLoading;
     $("rideCancel").hidden = $("rideProgress").hidden = !task;
     if (trimmed) {
       const { width, height } = dimensions();
-      $("rideOutputInfo").textContent = `${width} × ${height} px · ${seconds(trimmed.end - trimmed.start)} · ${fps()} FPS。仅 SVGA 携带头像位，均不含试戴照片及音频。`;
+      $("rideOutputInfo").textContent = `当前片段：${width} × ${height} px · ${seconds(trimmed.end - trimmed.start)} · ${fps()} FPS。`
+        + (validKeys() ? "SVGA 可保留图层 Key；YY MP4 合成框图与配乐，不含试戴照片。" : "请检查头像与头像框 Key：名称必须有效且不能重复。");
     } else $("rideOutputInfo").textContent = source ? "请确认片段起止时间，单次最多 8 秒。" : "导入视频后即可导出。";
     syncMarker();
   }
   function drawRaw(target, width, height, at) {
     target.clearRect(0, 0, width, height);
     if (source.demo) drawRideDemo(target, width, height, at);
-    else if (video.readyState >= 2) target.drawImage(video, 0, 0, width, height);
+    else if (video.readyState >= 2) {
+      if (yyInput()) decodeYYHalves(target, video, width, height, packedInput);
+      else target.drawImage(video, 0, 0, width, height);
+    }
   }
   function paint() {
     if (!source || task) return;
@@ -228,7 +311,14 @@ export function mountRide(root, on) {
       staticWidth();
     }
     drawRaw(ctx, width, height, time);
-    if (!$("rideOriginal").checked && !picking) keyRideFrame(ctx, width, height, matte(), Number($("rideStrength").value));
+    if (!$("rideOriginal").checked && !picking && !marking) {
+      if (watermarks.length) {
+        const pixels = ctx.getImageData(0, 0, width, height);
+        repairRideWatermarks(pixels, watermarks);
+        ctx.putImageData(pixels, 0, 0);
+      }
+      keyRideFrame(ctx, width, height, matte(), Number($("rideStrength").value));
+    }
     $("rideTimeline").value = time;
     $("rideTimeLabel").textContent = seconds(time);
   }
@@ -241,6 +331,7 @@ export function mountRide(root, on) {
   function pause() {
     playing = false;
     video.pause();
+    audio.pause();
     cancelAnimationFrame(raf);
     $("ridePlay").textContent = "播放";
   }
@@ -259,6 +350,13 @@ export function mountRide(root, on) {
     }
     if (now - lastPaint >= 33 && (source.demo || !video.seeking)) {
       paint();
+      if (music && audio.readyState > 0) {
+        const expected = Math.max(0, time - range.start);
+        if (expected < music.buffer.duration && Math.abs(audio.currentTime - expected) > .3) {
+          audio.currentTime = expected;
+          if (audio.paused) audio.play().catch(() => {});
+        }
+      }
       lastPaint = now;
     }
     raf = requestAnimationFrame(tick);
@@ -280,6 +378,13 @@ export function mountRide(root, on) {
         }
       });
     }
+    if (music) {
+      const at = time - range.start;
+      if (at < music.buffer.duration) {
+        audio.currentTime = Math.max(0, at);
+        audio.play().catch(() => {});
+      }
+    }
     raf = requestAnimationFrame(tick);
   }
   function previewAt(at) {
@@ -297,6 +402,10 @@ export function mountRide(root, on) {
     source = null;
     autoColor = null;
     showPicking(false);
+    showMarking(false);
+    watermarks = [];
+    $("rideYYInput").checked = false;
+    $("rideWatermarkStatus").textContent = "在预览上框住固定水印，逐帧用周边像素修补。最多 3 处。";
     if (mediaURL) {
       video.removeAttribute("src");
       video.load();
@@ -313,6 +422,7 @@ export function mountRide(root, on) {
     $("rideEnd").value = Math.min(Math.floor(info.duration * 1000) / 1000, maxClip);
     $("rideTimeline").max = info.duration;
     $("rideTrim").open = info.duration > maxClip + .005;
+    $("rideAlphaSettings").open = !info.demo && info.width === yyRide.width && info.height === yyRide.height;
     $("rideMatte").value = "auto";
     $("rideStrength").value = 35;
     $("rideOriginal").checked = false;
@@ -322,7 +432,8 @@ export function mountRide(root, on) {
     staticWidth();
     drawRaw(ctx, width, height, 0);
     autoColor = detectRideMatte(ctx, width, height);
-    $("rideSourceInfo").textContent = `${info.name} · ${info.width} × ${info.height} · ${seconds(info.duration)}`;
+    $("rideSourceInfo").textContent = `${info.name} · ${info.width} × ${info.height} · ${seconds(info.duration)}`
+      + ($("rideAlphaSettings").open ? "。已是左彩右遮罩？请在下方开启 YY 素材模式。" : "");
     status("rideSourceStatus", "");
     status("rideStatus", "");
     sync();
@@ -408,16 +519,115 @@ export function mountRide(root, on) {
       status("rideAvatarStatus", "无法读取图片，请换一张试试。", true);
     }
   }
+  function resetFrame() {
+    if (pendingFrame) URL.revokeObjectURL(pendingFrame);
+    if (framePhoto) URL.revokeObjectURL(framePhoto.url);
+    pendingFrame = framePhoto = null;
+    $("rideFramePreview").removeAttribute("src");
+    $("rideFrameStatus").textContent = "支持静态透明 PNG、WebP，最大 10 MB。框随头像一起移动。";
+  }
+  async function useFrame(file) {
+    if (!file || task) return;
+    if (!/\.(png|webp)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+      $("rideFrameStatus").textContent = "请选择 10 MB 以内的透明 PNG 或 WebP 图片。";
+      return;
+    }
+    if (pendingFrame) URL.revokeObjectURL(pendingFrame);
+    const url = URL.createObjectURL(file);
+    pendingFrame = url;
+    $("rideFrameStatus").textContent = "正在读取头像框…";
+    sync();
+    let image;
+    try {
+      image = await createImageBitmap(file);
+      if (pendingFrame !== url) return;
+      if (!image.width || !image.height || image.width * image.height > 16000000) throw new Error();
+      // Use a real static PNG for both preview and export, even if the original WebP animates.
+      const flat = document.createElement("canvas");
+      const size = rideDimensions(image.width, image.height, 720);
+      flat.width = size.width; flat.height = size.height;
+      flat.getContext("2d").drawImage(image, 0, 0, flat.width, flat.height);
+      const blob = await new Promise((resolve) => flat.toBlob(resolve, "image/png"));
+      if (pendingFrame !== url) return;
+      if (!blob) throw new Error();
+      resetFrame();
+      framePhoto = { blob, url: URL.createObjectURL(blob), width: flat.width, height: flat.height };
+      $("rideFramePreview").src = framePhoto.url;
+      $("rideFrameStatus").textContent = file.name + " · 最上层，随头像移动。SVGA 保留独立 Key。";
+      change();
+    } catch {
+      if (pendingFrame !== url) return;
+      URL.revokeObjectURL(url);
+      pendingFrame = null;
+      $("rideFrameStatus").textContent = "无法读取头像框，请使用较小的透明 PNG 或 WebP。";
+      sync();
+    } finally { image?.close(); }
+  }
+  function resetMusic() {
+    musicToken++;
+    musicLoading = false;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    if (music) URL.revokeObjectURL(music.url);
+    music = null;
+    $("rideMusicStatus").textContent = "支持浏览器可读取的 MP3、WAV、M4A 等，最大 15 MB。音乐只合成到 YY MP4。";
+  }
+  async function useMusic(file) {
+    if (!file || task) return;
+    if (file.size > 15 * 1024 * 1024) {
+      $("rideMusicStatus").textContent = "请选择 15 MB 以内的音乐。";
+      return;
+    }
+    const token = ++musicToken;
+    musicLoading = true;
+    $("rideMusicStatus").textContent = "正在读取音乐…";
+    sync();
+    try {
+      const decoder = new OfflineAudioContext(2, 1, 48000);
+      const buffer = await decoder.decodeAudioData(await file.arrayBuffer());
+      if (token !== musicToken) return;
+      if (!buffer.length || buffer.duration > 180) throw new Error("请选择 3 分钟以内的音乐。");
+      resetMusic();
+      music = { url: URL.createObjectURL(file), buffer };
+      audio.src = music.url;
+      audio.volume = Number($("rideMusicLevel").value) / 100;
+      $("rideMusicStatus").textContent = file.name + " · " + seconds(buffer.duration) + "，只取开头与座驾对齐。";
+      change();
+    } catch {
+      if (token === musicToken) {
+        musicLoading = false;
+        $("rideMusicStatus").textContent = "无法使用这段音乐。请换用较短的 MP3、WAV 或 M4A。";
+        sync();
+      }
+    }
+  }
+  function musicPCM() {
+    if (!music) return null;
+    const { buffer } = music;
+    const length = yyRide.seconds * 48000;
+    const take = Math.min(length, buffer.length), result = new Float32Array(length * 2);
+    const volume = Number($("rideMusicLevel").value) / 100;
+    for (let c = 0; c < 2; c++) {
+      const channel = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1));
+      for (let i = 0; i < take; i++) {
+        const fade = Math.min(1, (take - i - 1) / 5760);
+        result[c * length + i] = channel[i] * fade * volume;
+      }
+    }
+    return result;
+  }
   async function exportFile(format) {
-    const range = clip(), key = avatar().key;
-    if (!range || task || (format === "svga" && $("rideAvatarOn").checked && !isRideKey(key))) return;
+    const range = clip(), yy = format === "yy";
+    if (!range || task || pendingFrame || (yy && musicLoading) || (format === "svga" && !validKeys())) return;
     pause();
     showPicking(false);
+    showMarking(false);
     clearDownload();
     const previousTime = time, info = source;
     const controller = new AbortController();
     let worker;
-    try { worker = new Worker(workerURL); } catch { status("rideStatus", "无法启动导出，请使用新版 Chrome 或 Edge。", true); return; }
+    try { worker = new Worker(yy ? yyWorkerURL : workerURL); } catch { status("rideStatus", "无法启动导出，请使用新版 Chrome 或 Edge。", true); return; }
     task = { controller, worker };
     const { signal } = controller;
     $("rideProgress").value = 0;
@@ -428,15 +638,19 @@ export function mountRide(root, on) {
       return data;
     };
     const { start, end } = range;
-    const { width, height } = dimensions();
-    const rate = fps(), frames = format === "png" ? 1 : Math.max(1, Math.round((end - start) * rate));
+    const { width, height } = dimensions(yy);
+    const rate = yy ? yyRide.fps : fps();
+    const frames = yy ? yyRide.frames : format === "png" ? 1 : Math.max(1, Math.round((end - start) * rate));
     const slot = format === "svga" && $("rideAvatarOn").checked ? avatar() : null;
+    const frame = framePhoto ? { blob: framePhoto.blob, key: frameKey(), scale: frameScale(), anchor: avatar() } : null;
     const capture = document.createElement("canvas");
     capture.width = width;
     capture.height = height;
     const buffer = capture.getContext("2d", { willReadFrequently: true });
     try {
-      await wait({ type: "start", width, height, frames, fps: rate, format, avatar: slot, color: matte(), strength: Number($("rideStrength").value) });
+      const pcm = yy ? musicPCM() : null;
+      await wait({ type: "start", width, height, frames, fps: rate, format, avatar: yy ? avatar() : slot,
+        color: matte(), strength: Number($("rideStrength").value), frame, music: pcm, watermarks }, pcm ? [pcm.buffer] : []);
       for (let i = 0; i < frames; i++) {
         const at = Math.max(start, Math.min(end - .004, start + i / rate));
         if (!info.demo && (video.seeking || Math.abs(video.currentTime - at) >= .003)) {
@@ -452,18 +666,20 @@ export function mountRide(root, on) {
       status("rideStatus", "正在打包文件…");
       const { bytes } = await wait({ type: "finish" });
       if (signal.aborted) return;
-      const mime = { svga: "application/octet-stream", webp: "image/webp", png: "image/png" }[format];
+      const mime = { yy: "video/mp4", svga: "application/octet-stream", webp: "image/webp", png: "image/png" }[format];
       downloadURL = URL.createObjectURL(new Blob([bytes], { type: mime }));
       const link = $("rideDownload");
       link.href = downloadURL;
-      link.download = (info.demo ? "示例座驾" : info.name.replace(/\.[^.]+$/, "")) + "-直播座驾." + format;
+      link.download = (info.demo ? "示例座驾" : info.name.replace(/\.[^.]+$/, "")) + (yy ? "-YY.mp4" : "-直播座驾." + format);
       link.hidden = false;
-      $("rideCopy").hidden = !slot;
-      $("rideHandoff").hidden = !slot;
-      if (slot) {
+      $("rideCopy").hidden = format !== "svga" || (!slot && !frame);
+      $("rideHandoff").hidden = !yy && (format !== "svga" || (!slot && !frame));
+      if (yy) $("rideHandoff").textContent = "YY MP4 已合成座驾" + (frame ? "、头像框" : "") + (music ? "和配乐" : "") + "。MP4 不含动态 Key；需要客户端替换时请另导出 SVGA。";
+      else if (slot) {
         const { diameter } = rideAvatarBox(width, height, slot);
         $("rideHandoff").textContent = `交接给开发：头像 Key「${slot.key}」，建议传入 ${diameter} × ${diameter} px 的圆形透明头像。播放器未替换时头像位为空。`;
-      }
+      } else $("rideHandoff").textContent = "";
+      if (format === "svga" && frame) $("rideHandoff").textContent += ` 头像框 Key「${frame.key}」，未替换时使用已上传的框图。`;
       status("rideStatus", "已生成并开始下载。");
       link.click();
     } catch (error) {
@@ -486,10 +702,72 @@ export function mountRide(root, on) {
   on($("rideTimeline"), "input", (event) => previewAt(Number(event.target.value)));
   on($("rideStageColor"), "change", () => { $("rideStage").dataset.bg = $("rideStageColor").value; });
   on($("rideOriginal"), "change", () => { sync(); paint(); });
-  on($("rideSample"), "click", () => { if (!source || task) return; pause(); showPicking(!picking); sync(); paint(); });
+  on($("rideSample"), "click", () => {
+    if (!source || task || yyInput()) return;
+    pause();
+    showMarking(false);
+    showPicking(!picking);
+    sync();
+    paint();
+  });
   on($("rideWorkspace"), "keydown", (event) => {
     if (picking && event.key === "Escape") { showPicking(false); sync(); paint(); }
+    if (marking && event.key === "Escape") { showMarking(false); sync(); paint(); }
   });
+  on($("rideYYInput"), "change", () => {
+    showPicking(false);
+    showMarking(false);
+    watermarks = [];
+    $("rideWatermarkStatus").textContent = "视频布局已改变，请重新框选水印。";
+    change();
+  });
+  on($("rideWatermarkPick"), "click", () => {
+    if (!source || task) return;
+    pause();
+    showPicking(false);
+    showMarking(!marking);
+    sync();
+    paint();
+  });
+  on($("rideWatermarkClear"), "click", () => {
+    watermarks = [];
+    showMarking(false);
+    $("rideWatermarkStatus").textContent = "已清除水印选区。";
+    change();
+  });
+  const media = $("rideMediaBox");
+  const pointInMedia = (event) => {
+    const r = media.getBoundingClientRect();
+    return { x: fit((event.clientX - r.left) / r.width, 0, 1), y: fit((event.clientY - r.top) / r.height, 0, 1) };
+  };
+  function moveMark(event) {
+    if (!markDrag || markDrag.id !== event.pointerId) return;
+    const start = markDrag.start, end = pointInMedia(event);
+    markDrag.box = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), w: Math.abs(end.x - start.x), h: Math.abs(end.y - start.y) };
+    paintBoxes();
+  }
+  on(media, "pointerdown", (event) => {
+    if (!marking || task || event.button !== 0) return;
+    markDrag = { id: event.pointerId, start: pointInMedia(event) };
+    media.setPointerCapture(event.pointerId);
+  });
+  on(media, "pointermove", moveMark);
+  on(media, "pointerup", (event) => {
+    if (!markDrag || markDrag.id !== event.pointerId) return;
+    moveMark(event);
+    const box = markDrag.box;
+    markDrag = null;
+    if (box.w < .01 || box.h < .01 || !validRideWatermarks([...watermarks, box])) {
+      $("rideWatermarkStatus").textContent = "请框住实际水印，避免范围过大；最多 3 处。";
+      paintBoxes();
+      return;
+    }
+    watermarks.push(box);
+    showMarking(false);
+    $("rideWatermarkStatus").textContent = `已修补 ${watermarks.length} 处固定水印。播放预览确认，无需逐帧框选。`;
+    change();
+  });
+  on(media, "pointercancel", () => { markDrag = null; paintBoxes(); });
   on($("rideMediaBox"), "click", (event) => {
     if (!picking || !source || task) return;
     const rect = canvas.getBoundingClientRect();
@@ -506,7 +784,18 @@ export function mountRide(root, on) {
   on($("rideStrength"), "input", () => change());
   on($("rideAvatarSize"), "input", () => change({ paintFrame: false }));
   on($("rideKey"), "input", () => change({ paintFrame: false }));
-  for (const id of ["rideMatte", "rideAvatarOn", "rideAvatarLayer", "rideSize", "rideFps"]) on($(id), "change", () => change());
+  for (const id of ["rideMatte", "rideAvatarOn", "rideSize", "rideFps"]) on($(id), "change", () => change());
+  for (const id of ["rideFrameKey", "rideFrameScale"]) on($(id), "input", () => change({ paintFrame: false }));
+  on($("rideFramePick"), "click", () => $("rideFrameFile").click());
+  on($("rideFrameFile"), "change", (event) => { useFrame(event.target.files[0]); event.target.value = ""; });
+  on($("rideFrameRemove"), "click", () => { resetFrame(); change(); $("rideFramePick").focus(); });
+  on($("rideMusicPick"), "click", () => $("rideMusicFile").click());
+  on($("rideMusicFile"), "change", (event) => { useMusic(event.target.files[0]); event.target.value = ""; });
+  on($("rideMusicRemove"), "click", () => { resetMusic(); change(); $("rideMusicPick").focus(); });
+  on($("rideMusicLevel"), "input", () => {
+    audio.volume = Number($("rideMusicLevel").value) / 100;
+    change({ paintFrame: false });
+  });
   for (const id of ["rideStart", "rideEnd"]) on($(id), "input", () => {
     pause();
     change({ paintFrame: false });
@@ -542,15 +831,17 @@ export function mountRide(root, on) {
   on($("rideAvatarPick"), "click", () => $("rideAvatarFile").click());
   on($("rideAvatarFile"), "change", (event) => { usePhoto(event.target.files[0]); event.target.value = ""; });
   on($("rideAvatarReset"), "click", resetPhoto);
-  for (const [id, format] of [["rideSVGA", "svga"], ["rideWebP", "webp"], ["ridePNG", "png"]]) on($(id), "click", () => exportFile(format));
+  for (const [id, format] of [["rideYY", "yy"], ["rideSVGA", "svga"], ["rideWebP", "webp"], ["ridePNG", "png"]]) on($(id), "click", () => exportFile(format));
   on($("rideCancel"), "click", () => {
     if (!task) return;
     task.controller.abort();
     status("rideStatus", "已取消导出。");
   });
   on($("rideCopy"), "click", async () => {
-    try { await navigator.clipboard.writeText(avatar().key); status("rideStatus", "头像 Key 已复制。"); }
-    catch { $("rideKey").select(); status("rideStatus", "无法自动复制，已选中 Key，可手动复制。"); }
+    const values = keys();
+    const text = values.length === 1 ? values[0] : `头像 Key：${values[0]}\n头像框 Key：${values[1]}`;
+    try { await navigator.clipboard.writeText(text); status("rideStatus", "图层 Key 已复制。"); }
+    catch { status("rideStatus", "无法自动复制，可在交接说明中选中并复制 Key。"); }
   });
   sync();
   return {
@@ -563,6 +854,8 @@ export function mountRide(root, on) {
       dragging = null;
       clearSource();
       resetPhoto();
+      resetFrame();
+      resetMusic();
       $("rideSourceInfo").textContent = "支持浏览器可播放的 MP4、WebM、MOV，最大 80 MB。";
       status("rideStatus", "");
       status("rideSourceStatus", "");

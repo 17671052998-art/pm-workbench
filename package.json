@@ -24,6 +24,7 @@
     "fflate": "0.8.3",
     "gifenc": "1.0.3",
     "gifuct-js": "2.1.2",
+    "mediabunny": "1.66.5",
     "pako": "3.0.1",
     "pathkit-wasm": "1.0.0",
     "protobufjs": "8.8.0",

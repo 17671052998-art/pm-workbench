@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const result = buildSync({
-  entryPoints: ["src/gif-worker.js", "src/background-gif-worker.js", "src/design-worker.js", "src/axure-worker.js", "src/watermark-worker.js", "src/avatar-frame-worker.js", "src/ride-worker.js", "src/tools.js", "src/competitors.js"],
+  entryPoints: ["src/gif-worker.js", "src/background-gif-worker.js", "src/design-worker.js", "src/axure-worker.js", "src/watermark-worker.js", "src/avatar-frame-worker.js", "src/ride-worker.js", "src/ride-yy-worker.js", "src/tools.js", "src/competitors.js"],
   bundle: true, minify: true, format: "iife", target: "es2020", outdir: "assets", metafile: true,
   external: ["fs", "path"],
 });
@@ -12,7 +12,7 @@ fs.chmodSync("assets/pathkit.wasm", 0o644);
 
 const packages = new Map();
 for (const input of Object.keys(result.metafile.inputs)) {
-  if (!input.includes("node_modules/")) continue;
+  if (!input.includes("node_modules/") || input.startsWith("(disabled):")) continue;
   let directory = path.dirname(path.resolve(input));
   let name;
   while (!name) {

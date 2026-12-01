@@ -13,6 +13,8 @@ async function fixture(page) {
       ctx.fillRect(0, 0, 144, 96);
       ctx.fillStyle = "#ee346f";
       ctx.fillRect(44 + i * 2, 52, 34, 24);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(8, 8, 12, 8);
     }
     paint(0);
     const stream = c.captureStream(20);
@@ -203,6 +205,7 @@ module.exports = async function verifyRide(page) {
   });
   assert.equal(noAvatar.length, 8);
   assert.ok(noAvatar.every((key) => /^ride_frame_/.test(key)));
+  await require("./ride-yy.cjs")(page);
 
   await $("rideBack").click();
   assert.equal(await page.evaluate(() => document.activeElement.id), "rideToolOpen");
