@@ -2,7 +2,7 @@ import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, 
 import { mountAvatarMaterial, renderAvatarMaterial } from "./avatar-material-tool.js";
 import { mountAvatarStudio, renderAvatarStudio } from "./avatar-studio-tool.js";
 
-const workerURL = new URL("./avatar-frame-worker.js?v=7", document.currentScript.src);
+const workerURL = new URL("./avatar-frame-worker.js?v=8", document.currentScript.src);
 const defaultDuration = 2.4;
 const initialSize = 240;
 

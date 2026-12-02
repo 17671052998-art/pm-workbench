@@ -4,7 +4,7 @@ const tau = Math.PI * 2;
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const soft = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 
-function glint(ctx, x, y, length, alpha, palette) {
+export function drawSpecularGlint(ctx, x, y, length, alpha, palette) {
   if (alpha < .006) return;
   const [hot, warm] = palette;
   const halo = ctx.createRadialGradient(x, y, 0, x, y, length * 1.36);
@@ -13,7 +13,9 @@ function glint(ctx, x, y, length, alpha, palette) {
   halo.addColorStop(.47, `rgba(${warm},${alpha * .48})`);
   halo.addColorStop(1, `rgba(${warm},0)`);
   ctx.fillStyle = halo;
-  ctx.fillRect(x - length * 1.36, y - length * 1.36, length * 2.72, length * 2.72);
+  ctx.beginPath();
+  ctx.arc(x, y, length * 1.36, 0, tau);
+  ctx.fill();
 
   ctx.save();
   ctx.translate(x, y);
@@ -51,7 +53,7 @@ export function drawContourMotion(ctx, width, height, type, { turn, intensity },
       if (age <= 0 || age >= 1) continue;
       const pulse = Math.sin(age * Math.PI) ** 2;
       const [x, y] = point(i * Math.PI / 2);
-      glint(ctx, x, y, size * (.048 + .031 * pulse), pulse * intensity, palette);
+      drawSpecularGlint(ctx, x, y, size * (.048 + .031 * pulse), pulse * intensity, palette);
     }
     return;
   }
@@ -96,7 +98,7 @@ export function drawContourMotion(ctx, width, height, type, { turn, intensity },
     if (side === 0 || (travel > .05 && travel < .95)) {
       const [x, y] = point(direction * angle);
       const facet = (.5 + .5 * Math.cos(angle * 4)) ** 4;
-      glint(ctx, x, y, size * (.064 + .038 * facet), amount * (.88 + .12 * facet), palette);
+      drawSpecularGlint(ctx, x, y, size * (.064 + .038 * facet), amount * (.88 + .12 * facet), palette);
     }
   }
 }

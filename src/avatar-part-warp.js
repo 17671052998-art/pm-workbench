@@ -39,6 +39,26 @@ export function makePinnedPart(layer, span, makeCanvas) {
   return { surface, ctx, original, frame: ctx.createImageData(width, height), weights: influenceField(width, height, pins, margin, reach), reach, margin };
 }
 
+export function samplePartPixel(source, width, height, output, at, x, y) {
+  const u = Math.floor(x), v = Math.floor(y);
+  if (u < 0 || v < 0 || u + 1 >= width || v + 1 >= height) {
+    output[at + 3] = 0;
+    return;
+  }
+  const row = (v * width + u) * 4, below = row + width * 4;
+  const fx = x - u, fy = y - v;
+  // Premultiplied sampling avoids dragging transparent RGB into the feather edge.
+  const a = source[row + 3] * (1 - fx) * (1 - fy);
+  const b = source[row + 7] * fx * (1 - fy);
+  const c = source[below + 3] * (1 - fx) * fy;
+  const d = source[below + 7] * fx * fy;
+  const alpha = a + b + c + d;
+  output[at + 3] = alpha;
+  if (alpha) for (let k = 0; k < 3; k++) {
+    output[at + k] = (source[row + k] * a + source[row + 4 + k] * b + source[below + k] * c + source[below + 4 + k] * d) / alpha;
+  }
+}
+
 export function paintPinnedPart(warp, movement) {
   const { frame, original, weights, ctx } = warp;
   const { width, height, data } = frame;
@@ -55,22 +75,7 @@ export function paintPinnedPart(warp, movement) {
         continue;
       }
       const sx = x + weight * (rowX + cosine * x - x), sy = y + weight * (rowY - sine * x - y);
-      const u = Math.floor(sx), v = Math.floor(sy);
-      if (u < 0 || v < 0 || u + 1 >= width || v + 1 >= height) {
-        data[dest + 3] = 0;
-        continue;
-      }
-      const at = (v * width + u) * 4, below = at + width * 4;
-      const fx = sx - u, fy = sy - v;
-      const a = original[at + 3] * (1 - fx) * (1 - fy);
-      const b = original[at + 7] * fx * (1 - fy);
-      const c = original[below + 3] * (1 - fx) * fy;
-      const d = original[below + 7] * fx * fy;
-      const alpha = a + b + c + d;
-      data[dest + 3] = alpha;
-      if (alpha) for (let k = 0; k < 3; k++) {
-        data[dest + k] = (original[at + k] * a + original[at + 4 + k] * b + original[below + k] * c + original[below + 4 + k] * d) / alpha;
-      }
+      samplePartPixel(original, width, height, data, dest, sx, sy);
     }
   }
   ctx.putImageData(frame, 0, 0);

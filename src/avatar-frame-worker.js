@@ -4,7 +4,7 @@ import { MovieEntity } from "./svga-schema.js";
 import { packAnimatedWebP } from "./avatar-webp.js";
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
-import { createStudioRenderer, hasStudioMotion, studioDurations, studioSlots, validStudioSlots } from "./avatar-studio-art.js";
+import { createStudioRenderer, hasStudioMotion, studioDurations, studioLayerOrder, validStudioSlots } from "./avatar-studio-art.js";
 
 function readMaterial({ source, map, parts }) {
   const { width, height, data } = source;
@@ -74,7 +74,7 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
       bytes = frames === 1 ? images[0] : packAnimatedWebP(images, size, size, 1000 / avatarFPS);
     } else if (format === "zip") {
       const files = {};
-      const layers = studio ? studioSlots.filter((_, i) => studio.slots[i].asset) : scene.layers;
+      const layers = studio ? studioLayerOrder.filter(({ id }) => studio.slots.some((slot) => slot.id === id && slot.asset)) : scene.layers;
       for (const [index, layer] of layers.entries()) {
         files[`${index + 1}-${layer.name.replace(/[\\/:*?"<>|]/g, "-")}.png`] = await png(0, layer.id);
         progress(index, layers.length);

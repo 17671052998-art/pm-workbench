@@ -18,6 +18,7 @@ function fixture() {
 
 async function main() {
   await import("./edge-cleanup.mjs");
+  await import("./avatar-studio-render.mjs");
   const project = path.resolve(__dirname, "..");
   const server = http.createServer(async (request, response) => {
     try {
