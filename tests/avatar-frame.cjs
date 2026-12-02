@@ -14,6 +14,7 @@ module.exports = async function testAvatarFrame(page) {
   await $("toolTab-design").click();
   await $("avatarToolOpen").click();
   assert.equal(await $("avatarTitle").isVisible(), true);
+  await $("avatarModeTemplate").click();
   assert.equal(await page.locator("[data-avatar-preset]").count(), 6);
   assert.equal(await $("avatarPlay").textContent(), "播放预览");
   const preview = () => $("avatarPreview").evaluate((canvas) => canvas.toDataURL());

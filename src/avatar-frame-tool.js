@@ -1,7 +1,8 @@
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame, drawAvatarPreview } from "./avatar-frame-art.js";
 import { mountAvatarMaterial, renderAvatarMaterial } from "./avatar-material-tool.js";
+import { mountAvatarStudio, renderAvatarStudio } from "./avatar-studio-tool.js";
 
-const workerURL = new URL("./avatar-frame-worker.js?v=5", document.currentScript.src);
+const workerURL = new URL("./avatar-frame-worker.js?v=6", document.currentScript.src);
 const defaultDuration = 2.4;
 const initialSize = 240;
 
@@ -11,20 +12,21 @@ export function renderAvatarCard() {
       <defs><linearGradient id="avatarCardGradient"><stop stop-color="#141731"/><stop offset="1" stop-color="#46377f"/></linearGradient><linearGradient id="avatarRingGradient" x2="1" y2="1"><stop stop-color="#80edfc"/><stop offset=".55" stop-color="#b8a6ff"/><stop offset="1" stop-color="#6851ec"/></linearGradient></defs>
       <rect width="320" height="160" rx="18" fill="url(#avatarCardGradient)"/><circle cx="160" cy="80" r="63" fill="none" stroke="#b2adf8" stroke-opacity=".22"/><circle cx="160" cy="80" r="54" fill="#8775ff" opacity=".22"/><circle cx="160" cy="80" r="46" fill="#dbb8ed"/><circle cx="160" cy="71" r="14" fill="#fff1e6"/><path d="M133 113q4-25 27-25t27 25q-27 19-54 0" fill="#fff1e6"/><circle cx="160" cy="80" r="47" fill="none" stroke="url(#avatarRingGradient)" stroke-width="7"/><path d="m201 33 3 8 8 3-8 3-3 8-3-8-8-3 8-3Zm-84 68 3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="#d1faff"/><circle cx="83" cy="56" r="3" fill="#b3a3ff"/><circle cx="237" cy="104" r="3" fill="#b3a3ff"/>
     </svg></span>
-    <span class="tool-card-content"><span class="tool-card-title">动效头像框</span><span class="tool-card-description">导入静态框拆件加动效，或从模板开始，支持 SVGA / WebP / PNG</span><span class="tool-card-meta"><span class="badge green">本地制作</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
+    <span class="tool-card-content"><span class="tool-card-title">动效头像框</span><span class="tool-card-description">搭配豪华零件和动效模板，支持 SVGA / WebP / PNG</span><span class="tool-card-meta"><span class="badge green">本地制作</span><span>进入工具 <b aria-hidden="true">→</b></span></span></span>
   </button>`;
 }
 
 export function renderAvatarWorkspace() {
   return `<section id="avatarWorkspace" class="panel tool-workspace" aria-labelledby="avatarTitle" hidden>
-    <header class="panel-head"><div class="tool-workspace-title"><button id="avatarBack" class="tool-back" type="button" aria-label="返回工具箱">←</button><div><h2 id="avatarTitle" tabindex="-1">动效头像框</h2><p>从自己的素材出发，或选一个现成模板制作透明头像框。</p></div></div><span class="doc-tag">头像框设计</span></header>
+    <header class="panel-head"><div class="tool-workspace-title"><button id="avatarBack" class="tool-back" type="button" aria-label="返回工具箱">←</button><div><h2 id="avatarTitle" tabindex="-1">动效头像框</h2><p>拖入零件、一键添加动效，制作可试戴的透明头像框。</p></div></div><span class="doc-tag">头像框设计</span></header>
     <div class="avatar-modes" role="group" aria-label="制作方式">
-      <button id="avatarModeTemplate" class="btn secondary" type="button" aria-pressed="true">从模板制作</button>
+      <button id="avatarModeStudio" class="btn secondary" type="button" aria-pressed="true">零件工作室</button>
+      <button id="avatarModeTemplate" class="btn secondary" type="button" aria-pressed="false">从模板制作</button>
       <button id="avatarModeMaterial" class="btn secondary" type="button" aria-pressed="false">上传素材加动效</button>
     </div>
     <div class="avatar-editor">
       <div class="avatar-preview-col">
-        <div class="avatar-section-title"><h3>实时预览</h3><span id="avatarLookName">星轨</span></div>
+        <div class="avatar-section-title"><h3>实时预览</h3><span id="avatarLookName">零件工作室</span></div>
         <div class="avatar-stage" id="avatarStage" data-bg="dark">
           <div class="avatar-canvas-stack">
             <canvas id="avatarPortrait" width="480" height="480" aria-hidden="true"></canvas>
@@ -51,8 +53,9 @@ export function renderAvatarWorkspace() {
         <p id="avatarPhotoStatus" class="tool-status" role="status" hidden></p>
       </div>
       <div class="avatar-settings">
+        ${renderAvatarStudio()}
         ${renderAvatarMaterial()}
-        <div id="avatarTemplateSettings">
+        <div id="avatarTemplateSettings" hidden>
         <section class="avatar-step" aria-labelledby="avatarTemplates">
           <div class="avatar-section-title"><h3 id="avatarTemplates"><span class="avatar-step-num">1</span> 选择模板</h3><span>选中即可用</span></div>
           <div class="avatar-presets" role="group" aria-label="头像框模板">
@@ -78,7 +81,7 @@ export function renderAvatarWorkspace() {
             <button id="avatarSVGA" class="btn primary" type="button">下载动效 SVGA</button>
             <button id="avatarWebp" class="btn secondary" type="button">下载 WebP</button>
             <button id="avatarPNG" class="btn secondary" type="button">下载静态 PNG</button>
-            <button id="avatarZip" class="btn secondary" type="button" hidden>下载零件 PNG 包</button>
+            <button id="avatarZip" class="btn secondary" type="button">下载零件 PNG 包</button>
             <button id="avatarCancel" class="btn secondary" type="button" hidden>取消导出</button>
             <a id="avatarDownload" class="btn secondary" hidden>重新下载</a>
           </div>
@@ -101,13 +104,16 @@ export function mountAvatarWorkspace(root, on) {
   let open = false, playing;
   let animation = 0, elapsed = 0, lastTick = null, renderedIndex = -1;
   let worker = null, timer = null, downloadURL = null, thumbsReady = false;
-  let materialMode = false;
-  let templateOnly = false, materialOnly = true;
+  let mode = "studio";
+  const onlyByMode = { studio: false, template: false, material: true };
+  const modeButtons = { studio: "avatarModeStudio", template: "avatarModeTemplate", material: "avatarModeMaterial" };
+  const modePanels = { studio: "avatarStudioSettings", template: "avatarTemplateSettings", material: "avatarMaterialSettings" };
   const material = mountAvatarMaterial(root, on, update);
-  const ready = () => !materialMode || material.ready();
-  const editing = () => materialMode && material.editing();
-  const moving = () => materialMode ? material.moving() && !editing() : current.motion !== "still";
-  const duration = () => materialMode ? material.duration() : current.duration;
+  const studio = mountAvatarStudio(root, on, () => { if (open && mode === "studio") update(); });
+  const ready = () => mode === "studio" ? studio.ready() : mode === "template" || material.ready();
+  const editing = () => mode === "material" && material.editing();
+  const moving = () => mode === "studio" ? studio.moving() : mode === "material" ? material.moving() && !editing() : current.motion !== "still";
+  const duration = () => mode === "studio" ? studio.duration() : mode === "material" ? material.duration() : current.duration;
 
   const settings = () => ({
     id: template.id, colors: [$("avatarBaseColor").value, $("avatarAccentColor").value],
@@ -128,7 +134,8 @@ export function mountAvatarWorkspace(root, on) {
   }
   function paint(index) {
     const phase = index / Math.round(duration() * avatarFPS);
-    if (materialMode) material.paint(ctx, canvas.width, phase);
+    if (mode === "studio") studio.paint(ctx, canvas.width, phase);
+    else if (mode === "material") material.paint(ctx, canvas.width, phase);
     else drawAvatarFrame(ctx, canvas.width, current, phase);
     renderedIndex = index;
   }
@@ -171,7 +178,7 @@ export function mountAvatarWorkspace(root, on) {
     current = settings();
     $("avatarWidthValue").value = current.width;
     $("avatarDuration").disabled = current.motion === "still";
-    $("avatarExportInfo").textContent = !ready() ? "请先上传头像框素材。"
+    $("avatarExportInfo").textContent = !ready() ? (mode === "studio" ? "请添加至少一个已加载的零件，并确认当前素材全部加载完成。" : "请先上传头像框素材。")
       : editing() ? "请先应用或取消选区，再导出。"
       : !moving()
       ? "仅导出透明边框。静止模式下 SVGA、WebP、PNG 均为单帧。"
@@ -182,19 +189,19 @@ export function mountAvatarWorkspace(root, on) {
     syncPreview();
   }
   function selectMode(next) {
-    if (materialMode === next) return;
-    if (materialMode) {
-      materialOnly = $("avatarOnly").checked;
-      material.leave();
-    } else templateOnly = $("avatarOnly").checked;
-    materialMode = next;
-    $("avatarModeTemplate").setAttribute("aria-pressed", String(!next));
-    $("avatarModeMaterial").setAttribute("aria-pressed", String(next));
-    $("avatarMaterialSettings").hidden = !next;
-    $("avatarTemplateSettings").hidden = next;
-    $("avatarZip").hidden = !next;
-    $("avatarLookName").textContent = next ? "上传素材" : template.name;
-    $("avatarOnly").checked = next ? materialOnly : templateOnly;
+    if (mode === next) return;
+    onlyByMode[mode] = $("avatarOnly").checked;
+    if (mode === "material") material.leave();
+    if (mode === "studio") studio.leave();
+    mode = next;
+    for (const key of Object.keys(modeButtons)) {
+      $(modeButtons[key]).setAttribute("aria-pressed", String(mode === key));
+      $(modePanels[key]).hidden = mode !== key;
+    }
+    $("avatarZip").hidden = mode === "template";
+    $("avatarLookName").textContent = mode === "studio" ? "零件工作室" : mode === "material" ? "上传素材" : template.name;
+    $("avatarOnly").checked = onlyByMode[mode];
+    if (mode === "studio") studio.open();
     update();
   }
   function selectTemplate(item) {
@@ -264,18 +271,18 @@ export function mountAvatarWorkspace(root, on) {
         const mime = { png: "image/png", webp: "image/webp", zip: "application/zip", svga: "application/octet-stream" };
         downloadURL = URL.createObjectURL(new Blob([data.bytes], { type: mime[format] }));
         link.href = downloadURL;
-        link.download = materialMode ? `头像框-素材${format === "zip" ? "-零件" : "-" + current.size}.${format}` : `头像框-${template.name}-${current.size}.${format}`;
+        const name = mode === "studio" ? "工作室" : mode === "material" ? "素材" : template.name;
+        link.download = `头像框-${name}${format === "zip" ? "-零件" : "-" + current.size}.${format}`;
         link.hidden = false;
         status("avatarStatus", format === "zip" ? "零件 PNG 已打包，均保留同一透明画布和原有位置。" : "头像框已生成，未包含预览头像。");
         link.click();
       };
-      job.postMessage({ settings: { ...current, duration: duration() }, format, material: materialMode ? material.payload() : null });
+      job.postMessage({ settings: { ...current, duration: duration() }, format, material: mode === "material" ? material.payload() : null, studio: mode === "studio" ? studio.payload() : null });
     } catch {
       fail("当前浏览器无法导出，请刷新或使用新版 Chrome 或 Edge。");
     }
   }
-  on($("avatarModeTemplate"), "click", () => selectMode(false));
-  on($("avatarModeMaterial"), "click", () => selectMode(true));
+  for (const [key, id] of Object.entries(modeButtons)) on($(id), "click", () => selectMode(key));
   for (const [index, card] of cards.entries()) on(card, "click", () => selectTemplate(avatarPresets[index]));
   on($("avatarReset"), "click", () => selectTemplate(template));
   for (const id of ["avatarBaseColor", "avatarAccentColor", "avatarWidth"]) on($(id), "input", update);
@@ -313,11 +320,13 @@ export function mountAvatarWorkspace(root, on) {
         });
         thumbsReady = true;
       }
+      if (mode === "studio") studio.open();
       refreshPortrait();
       update();
     },
     leave() {
       open = false;
+      studio.leave();
       material.leave();
       clearPendingPhoto();
       stopExport();

@@ -4,6 +4,7 @@ import { MovieEntity } from "./svga-schema.js";
 import { packAnimatedWebP } from "./avatar-webp.js";
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
+import { createStudioRenderer, hasStudioMotion, studioSlots, validStudioSlots } from "./avatar-studio-art.js";
 
 function readMaterial({ source, map, parts }) {
   const { width, height, data } = source;
@@ -19,22 +20,38 @@ function readMaterial({ source, map, parts }) {
   return buildMaterialLayers(source, map, parts, (w, h) => new OffscreenCanvas(w, h));
 }
 
-self.onmessage = async ({ data: { settings, format, material } }) => {
+async function readStudio({ slots, assets }) {
+  if (!validStudioSlots(slots) || !assets) throw new Error("零件设置有误，请重新选择素材。");
+  const images = new Map();
+  for (const asset of new Set(slots.map((slot) => slot.asset).filter(Boolean))) {
+    const blob = assets[asset];
+    if (!(blob instanceof Blob) || blob.size > 1024 * 1024) throw new Error("零件未加载完成，请重试。");
+    const image = await createImageBitmap(blob);
+    if (Math.max(image.width, image.height) > 512) throw new Error("零件尺寸有误，请重新选择素材。");
+    images.set(asset, image);
+  }
+  const draw = createStudioRenderer((w, h) => new OffscreenCanvas(w, h));
+  return (ctx, size, phase, only) => draw(ctx, size, slots, images, phase, only);
+}
+
+self.onmessage = async ({ data: { settings, format, material, studio } }) => {
   try {
     const { id, colors, width, motion, duration, size } = settings;
     if (!avatarSizes.includes(size) || !avatarDurations.includes(duration)
       || !avatarPresets.some((item) => item.id === id) || !avatarMotions.some(([key]) => key === motion)
       || !Number.isInteger(width) || width < 3 || width > 9 || !Array.isArray(colors)
       || colors.length !== 2 || !colors.every((color) => /^#[0-9a-f]{6}$/i.test(color))
-      || !["png", "svga", "webp", ...(material ? ["zip"] : [])].includes(format)) throw new Error("导出设置有误，请重新选择。");
+      || !["png", "svga", "webp", ...(material || studio ? ["zip"] : [])].includes(format)) throw new Error("导出设置有误，请重新选择。");
     if (typeof OffscreenCanvas === "undefined") throw new Error("当前浏览器不支持导出，请使用新版 Chrome 或 Edge。");
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext("2d");
     const scene = material ? readMaterial(material) : null;
-    const animated = scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
+    const drawStudio = studio ? await readStudio(studio) : null;
+    const animated = drawStudio ? hasStudioMotion(studio.slots) : scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
     const frames = animated ? Math.round(duration * avatarFPS) : 1;
     const render = (phase, only = null) => {
-      if (scene) drawMaterial(ctx, size, scene, material.parts, phase, only, only === null);
+      if (drawStudio) drawStudio(ctx, size, phase, only);
+      else if (scene) drawMaterial(ctx, size, scene, material.parts, phase, only, only === null);
       else drawAvatarFrame(ctx, size, settings, phase);
     };
     const png = async (phase, only = null) => {
@@ -57,9 +74,10 @@ self.onmessage = async ({ data: { settings, format, material } }) => {
       bytes = frames === 1 ? images[0] : packAnimatedWebP(images, size, size, 1000 / avatarFPS);
     } else if (format === "zip") {
       const files = {};
-      for (const [index, layer] of scene.layers.entries()) {
+      const layers = studio ? studioSlots.filter((_, i) => studio.slots[i].asset) : scene.layers;
+      for (const [index, layer] of layers.entries()) {
         files[`${index + 1}-${layer.name.replace(/[\\/:*?"<>|]/g, "-")}.png`] = await png(0, layer.id);
-        progress(index, scene.layers.length);
+        progress(index, layers.length);
       }
       bytes = zipSync(files, { level: 0 });
     } else {

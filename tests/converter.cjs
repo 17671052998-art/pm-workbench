@@ -80,6 +80,7 @@ async function main() {
     await require("./tool-categories.cjs")(page);
     await require("./chat-bubble.cjs")(page);
     await require("./avatar-frame.cjs")(page);
+    await require("./avatar-studio.cjs")(page);
     await require("./avatar-material.cjs")(page);
     await require("./ride.cjs")(page);
     await require("./axure.cjs")(page);
