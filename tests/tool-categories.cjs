@@ -3,15 +3,15 @@ const assert = require("node:assert/strict");
 module.exports = async function testToolCategories(page) {
   const tabs = page.locator("[data-tool-tab]");
   assert.deepEqual(await tabs.evaluateAll((items) => items.map((item) => item.firstChild.textContent)), ["产品", "设计", "开发", "运营"]);
-  assert.deepEqual(await page.locator("[data-tool-count]").allTextContents(), ["1", "6", "0", "0"]);
-  const designCards = ["avatarToolOpen", "rideToolOpen", "gifToolOpen", "bgToolOpen", "designToolOpen", "wmToolOpen"];
+  assert.deepEqual(await page.locator("[data-tool-count]").allTextContents(), ["1", "7", "0", "0"]);
+  const designCards = ["avatarToolOpen", "rideToolOpen", "bubbleToolOpen", "gifToolOpen", "bgToolOpen", "designToolOpen", "wmToolOpen"];
   async function checkCategory(id, cards) {
     assert.equal(await page.locator(`#toolTab-${id}`).getAttribute("aria-selected"), "true");
     assert.equal(await page.locator('[data-tool-tab][aria-selected="true"]').count(), 1);
     assert.equal(await page.locator('[data-tool-tab][tabindex="0"]').count(), 1);
     assert.equal(await page.locator("#toolCategoryPanel").getAttribute("aria-labelledby"), `toolTab-${id}`);
     assert.deepEqual(await page.locator(".tool-card:visible").evaluateAll((items) => items.map((item) => item.id)), cards);
-    assert.equal(await page.locator("#toolCategorySummary").textContent(), `${cards.length} 个工具 · 共 7 个工具`);
+    assert.equal(await page.locator("#toolCategorySummary").textContent(), `${cards.length} 个工具 · 共 8 个工具`);
     assert.equal(await page.locator("#toolCategoryEmpty").isVisible(), cards.length === 0);
   }
   await checkCategory("product", ["axureToolOpen"]);

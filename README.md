@@ -63,6 +63,10 @@ pnpm exec wrangler secret bulk --config auth-service/wrangler.jsonc
 
 ## 工具箱
 
+「工具箱 → 设计 → 聊天气泡设计」可用三个模板开始，或导入 PNG、JPG、WebP 和带像素标记的 Android `.9.png`。支持裁去透明空白、左右翻转、框选或按像素调整拉伸区与文字安全区，并在短句、自定义长消息上预览。已有点 9 的多段标记会保留，重新框选时可改为单段。
+
+点 9 按 [Android 的标记规则](https://developer.android.com/studio/write/draw9patch) 输出，可放到 `res/drawable`。拉伸 PNG 为指定尺寸的透明图片，不带预览文字。PNG 交付包包含透明底图和 `bubble.json`（拉伸区、内边距和单段时的固定边距），供其他客户端渲染，PNG 本身不具备自动拉伸能力。所有处理均在浏览器本地完成。
+
 「工具箱 → 设计 → 直播座驾设计」支持导入浏览器可播放的 MP4、WebM、MOV（最大 80 MB），对绿幕、蓝幕或近纯色底逐帧去底。可试用内置示例、自行取色、裁剪不超过 8 秒的片段，拖动并调整头像位。视频和试戴照片都在本机处理。
 
 SVGA 2.0 可携带独立头像图片层，默认 Key 为 `avatar`。导出会显示 Key 和头像建议尺寸；播放端按 Key 替换圆形透明头像即可，未替换时头像位为空。透明动效 WebP、首帧 PNG 和 SVGA 都不带试戴照片或音频，WebP 和 PNG 不包含可替换头像层。

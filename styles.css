@@ -407,6 +407,38 @@ kbd { padding: 1px 4px; border: 1px solid #d9dde7; border-radius: 4px; color: #a
 .tool-drop:hover, .tool-drop.is-dragging { background: var(--primary-soft); border-color: var(--primary); }
 .tool-workspace button:focus-visible, .tool-workspace a:focus-visible { outline: 3px solid #9395fa; outline-offset: 3px; }
 .tool-workspace button:disabled { cursor: not-allowed; opacity: .5; }
+.bubble-editor { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(300px, .96fr); gap: 28px; padding: 24px; }
+.bubble-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bubble-inline { display: inline-flex; align-items: center; gap: 6px; color: #4d5870; font-size: 12px; }
+.bubble-inline input { accent-color: var(--primary); }
+.bubble-inline select { min-width: 0; height: 35px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: #fff; }
+.bubble-mode[aria-pressed="true"] { border-color: #aba7fa; color: var(--primary-dark); background: var(--primary-soft); }
+.bubble-edit-stage { display: grid; min-height: 220px; place-items: center; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: conic-gradient(#e8ebf3 25%, #fff 0 50%, #e8ebf3 0 75%, #fff 0) 0 0 / 20px 20px; }
+.bubble-source { position: relative; cursor: crosshair; touch-action: none; }
+.bubble-source canvas { display: block; width: 100%; height: auto; }
+#bubbleMarks span, #bubbleDraft { position: absolute; pointer-events: none; }
+.bubble-mark-x { border-inline: 1px dashed #494de2; background: #5458ed24; }
+.bubble-mark-y { border-block: 1px dashed #494de2; background: #5458ed24; }
+.bubble-mark-content { border: 2px dashed #087d69; }
+#bubbleDraft { border: 2px solid #494de2; background: #5458ed32; }
+.bubble-guide-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; color: #55617a; font-size: 11px; }
+.bubble-guide-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 3px; border: 1px dashed #494de2; background: #5458ed24; vertical-align: middle; }
+.bubble-guide-legend span + span i { border-color: #087d69; background: none; }
+.bubble-pixel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }
+.bubble-size-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bubble-pixel-grid .form-label { margin-top: 4px; }
+.bubble-output { min-width: 0; }
+.bubble-chat { display: grid; gap: 14px; min-height: 180px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #eff2f9; }
+.bubble-chat.dark { background: #1b233a; }
+.bubble-chat > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.bubble-chat > div > span { color: #64708b; font-size: 11px; }
+.bubble-chat.dark > div > span { color: #c4cce0; }
+.bubble-chat canvas { display: block; max-width: 100%; height: auto; }
+.bubble-downloads { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+#bubbleFileInfo, #bubbleStatus { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .bubble-editor { grid-template-columns: 1fr; gap: 20px; padding: 16px; }
+}
 .avatar-editor { display: grid; grid-template-columns: minmax(240px, .88fr) minmax(0, 1.12fr); gap: 28px; padding: 24px; }
 .ride-editor { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(320px, .88fr); gap: 28px; padding: 24px; }
 .ride-design { min-width: 0; margin: 0; padding: 0; border: 0; }

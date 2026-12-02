@@ -76,8 +76,9 @@ async function main() {
     await page.locator('[data-page="tools"]').click();
     assert.equal(await page.locator("#toolCatalog").isVisible(), true);
     assert.equal(await page.locator("#toolWorkspace").isVisible(), false);
-    assert.match(await page.locator("#toolCatalog").textContent(), /7 个工具/);
+    assert.match(await page.locator("#toolCatalog").textContent(), /8 个工具/);
     await require("./tool-categories.cjs")(page);
+    await require("./chat-bubble.cjs")(page);
     await require("./avatar-frame.cjs")(page);
     await require("./avatar-material.cjs")(page);
     await require("./ride.cjs")(page);
