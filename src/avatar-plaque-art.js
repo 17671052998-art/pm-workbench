@@ -1,9 +1,12 @@
 export const plaquePixelWidth = 640;
-export const plaquePixelHeight = 152;
+export const plaquePixelHeight = 128;
 export const plaqueMaxCharacters = 18;
-export const plaqueWidthRange = [42, 82];
-export const plaqueYRange = [67, 90];
-export const plaqueBase = "plaque-violet";
+export const plaquePose = Object.freeze({ x: 50, y: 84, scale: 50, angle: 0 });
+export const plaqueStyles = [
+  { id: "plaque-ribbon", name: "紫晶卷带" },
+  { id: "plaque-laurel", name: "赤金桂冠" },
+  { id: "plaque-diamond", name: "冰蓝银钻", cool: true },
+];
 
 export const plaqueFills = [
   { id: "solid", name: "纯色" },
@@ -11,10 +14,9 @@ export const plaqueFills = [
   { id: "crystal", name: "紫晶切面", asset: "plaque-crystal", color: "#d3b7ff" },
   { id: "pearl", name: "银色贝母", asset: "plaque-pearl", color: "#e4f3ff" },
 ];
-export const plaqueAssets = [plaqueBase, ...plaqueFills.flatMap(({ asset }) => asset ? [asset] : [])];
-export const defaultPlaque = Object.freeze({
-  enabled: false, background: true, text: "TOP 2", fill: "gold", color: "#ffdb77", tint: false,
-  rim: "#401b18", font: "bold", embossed: true, width: 65, y: 85,
+export const plaqueTextures = plaqueFills.flatMap(({ asset }) => asset ? [asset] : []);
+export const defaultLettering = Object.freeze({
+  text: "TOP 2", fill: "gold", color: "#ffdb77", tint: false, rim: "#401b18", font: "bold", embossed: true,
 });
 
 const faces = {
@@ -26,27 +28,12 @@ export function limitPlaqueText(value) {
   return Array.from(value.replace(/\p{Cc}/gu, " ")).slice(0, plaqueMaxCharacters).join("");
 }
 
-export function visiblePlaque(settings) {
-  return settings.enabled && (settings.background || Boolean(settings.text.trim()));
+export function letteringTexture(settings) {
+  return plaqueFills.find(({ id }) => id === settings.fill)?.asset;
 }
 
-export function requiredPlaqueImages(settings) {
-  if (!visiblePlaque(settings)) return [];
-  const fill = settings.text.trim() && plaqueFills.find(({ id }) => id === settings.fill);
-  return [...(settings.background ? [plaqueBase] : []), ...(fill?.asset ? [fill.asset] : [])];
-}
-
-export function drawAvatarPlaque(ctx, size, { image, width, y }) {
-  const w = size * width / 100, h = w * plaquePixelHeight / plaquePixelWidth;
-  ctx.drawImage(image, (size - w) / 2, size * y / 100 - h / 2, w, h);
-}
-
-export function readAvatarPlaque(payload, makeCanvas) {
-  if (payload == null) return null;
-  const { data, width, y } = payload;
-  if (!(data instanceof Uint8ClampedArray) || data.length !== plaquePixelWidth * plaquePixelHeight * 4
-    || !Number.isInteger(width) || width < plaqueWidthRange[0] || width > plaqueWidthRange[1]
-    || !Number.isInteger(y) || y < plaqueYRange[0] || y > plaqueYRange[1]) {
+export function readLetteringRaster(data, makeCanvas) {
+  if (!(data instanceof Uint8ClampedArray) || data.length !== plaquePixelWidth * plaquePixelHeight * 4) {
     throw new Error("文字牌数据有误，请重新导出。");
   }
   const image = makeCanvas(plaquePixelWidth, plaquePixelHeight);
@@ -54,16 +41,7 @@ export function readAvatarPlaque(payload, makeCanvas) {
   const pixels = ctx.createImageData(image.width, image.height);
   pixels.data.set(data);
   ctx.putImageData(pixels, 0, 0);
-  return { image, width, y };
-}
-
-function drawPlate(ctx, plate, w, h) {
-  // Stretch only the middle; the gold bevel and jewels at the ends keep their proportions.
-  const sw = plate.width, sh = plate.height;
-  const cap = Math.round(sw * .135), end = Math.round(cap * h / sh);
-  ctx.drawImage(plate, cap - 1, 0, sw - 2 * cap + 2, sh, end - 1, 0, w - 2 * end + 2, h);
-  ctx.drawImage(plate, 0, 0, cap, sh, 0, 0, end, h);
-  ctx.drawImage(plate, sw - cap, 0, cap, sh, w - end, 0, end, h);
+  return image;
 }
 
 function letterLayout(ctx, w, h, settings) {
@@ -73,8 +51,8 @@ function letterLayout(ctx, w, h, settings) {
   ctx.textAlign = "center";
   ctx.font = face.replace("{size}", 120);
   const metrics = ctx.measureText(text);
-  const maxW = w * (settings.background ? .73 : .91);
-  const maxH = h * (settings.background ? .54 : .69);
+  const maxW = w * .74;
+  const maxH = h * .58;
   const bounds = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
   const size = 120 * Math.min(maxW / Math.max(1, metrics.width), maxH / Math.max(1, bounds));
   const font = face.replace("{size}", Math.max(1, Math.round(size)));
@@ -89,20 +67,19 @@ function letterLayout(ctx, w, h, settings) {
   return { text, font, x, y, top, high, textLeft, textWide };
 }
 
-export function makeAvatarPlaque(makeCanvas) {
+export function createLetteringRenderer(makeCanvas) {
   const w = plaquePixelWidth, h = plaquePixelHeight;
-  const image = makeCanvas(w, h), mask = makeCanvas(w, h), face = makeCanvas(w, h);
-  const ctx = image.getContext("2d"), ink = mask.getContext("2d"), fill = face.getContext("2d");
-  for (const painter of [ctx, fill]) painter.imageSmoothingQuality = "high";
+  const mask = makeCanvas(w, h), face = makeCanvas(w, h);
+  const ink = mask.getContext("2d"), fill = face.getContext("2d");
+  fill.imageSmoothingQuality = "high";
 
   return (settings, images) => {
-    if (!visiblePlaque(settings)) return null;
-    ctx.clearRect(0, 0, w, h);
-    if (settings.background && images.has(plaqueBase)) drawPlate(ctx, images.get(plaqueBase), w, h);
-    if (!settings.text.trim()) return { image, width: settings.width, y: settings.y };
+    if (!settings.text.trim()) return null;
+    const image = makeCanvas(w, h), ctx = image.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
 
     const { text, font, x, y, top, high, textLeft, textWide } = letterLayout(ctx, w, h, settings);
-    const texture = images.get(plaqueFills.find(({ id }) => id === settings.fill)?.asset);
+    const texture = images.get(letteringTexture(settings));
     ink.clearRect(0, 0, w, h);
     ink.font = font;
     ink.textAlign = "center";
@@ -151,6 +128,6 @@ export function makeAvatarPlaque(makeCanvas) {
     ctx.strokeText(text, x, y);
     ctx.restore();
     ctx.drawImage(face, 0, 0);
-    return { image, width: settings.width, y: settings.y };
+    return image;
   };
 }

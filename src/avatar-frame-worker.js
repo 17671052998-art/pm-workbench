@@ -4,8 +4,8 @@ import { MovieEntity } from "./svga-schema.js";
 import { packAnimatedWebP } from "./avatar-webp.js";
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
-import { createStudioRenderer, hasStudioMotion, studioDurations, studioLayerOrder, validStudioSlots } from "./avatar-studio-art.js";
-import { drawAvatarPlaque, readAvatarPlaque } from "./avatar-plaque-art.js";
+import { createStudioRenderer, hasStudioMotion, studioDurations, studioImageKey, studioLayerAnimated, studioTextAsset, validStudioLayers, visibleStudioLayer } from "./avatar-studio-art.js";
+import { readLetteringRaster } from "./avatar-plaque-art.js";
 
 const canvasFor = (w, h) => new OffscreenCanvas(w, h);
 
@@ -23,18 +23,67 @@ function readMaterial({ source, map, parts }) {
   return buildMaterialLayers(source, map, parts, canvasFor);
 }
 
-async function readStudio({ slots, assets }) {
-  if (!validStudioSlots(slots) || !assets) throw new Error("零件设置有误，请重新选择素材。");
+async function readStudio({ layers, assets, glyphs }) {
+  if (!validStudioLayers(layers) || !assets || !glyphs) throw new Error("图层设置有误，请重新选择素材。");
+  const visible = layers.filter(visibleStudioLayer);
   const images = new Map();
-  for (const asset of new Set(slots.map((slot) => slot.asset).filter(Boolean))) {
-    const blob = assets[asset];
-    if (!(blob instanceof Blob) || blob.size > 1024 * 1024) throw new Error("零件未加载完成，请重试。");
+  for (const layer of visible) {
+    const key = studioImageKey(layer);
+    if (images.has(key)) continue;
+    if (layer.asset === studioTextAsset) {
+      images.set(key, readLetteringRaster(glyphs[key], canvasFor));
+      continue;
+    }
+    const blob = assets[key];
+    if (!(blob instanceof Blob) || blob.size > 2 * 1024 * 1024) throw new Error("图层素材未加载完成，请重试。");
     const image = await createImageBitmap(blob);
-    if (Math.max(image.width, image.height) > 512) throw new Error("零件尺寸有误，请重新选择素材。");
-    images.set(asset, image);
+    if (Math.max(image.width, image.height) > 512) throw new Error("图层素材尺寸有误，请重新选择素材。");
+    images.set(key, image);
   }
-  const draw = createStudioRenderer(canvasFor);
-  return (ctx, size, phase, only) => draw(ctx, size, slots, images, phase, only);
+  const renderer = createStudioRenderer(canvasFor);
+  return { layers: visible, draw: (ctx, size, phase, options) => renderer.draw(ctx, size, visible, images, phase, options) };
+}
+
+function spriteFrame(width, height, x = 0, y = 0, alpha = 1) {
+  return { alpha, layout: { x: 0, y: 0, width, height }, transform: { a: 1, b: 0, c: 0, d: 1, tx: x, ty: y } };
+}
+
+async function addStudioSprites(movie, studio, canvas, ctx, frames, progress) {
+  const size = canvas.width, trim = canvasFor(1, 1);
+  const trimCtx = trim.getContext("2d", { willReadFrequently: true });
+  const layers = studio.layers.map((layer) => ({ layer, moving: studioLayerAnimated(studio.layers, layer) }));
+  const work = layers.reduce((total, { moving }) => total + (moving ? frames : 1), 0);
+  let done = 0;
+  for (const [index, { layer, moving }] of layers.entries()) {
+    const count = moving ? frames : 1;
+    for (let i = 0; i < count; i++) {
+      studio.draw(ctx, size, i / frames, { only: layer.id });
+      const { data } = ctx.getImageData(0, 0, size, size);
+      let left = size, right = -1, top = size, bottom = -1;
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        if (!data[(y * size + x) * 4 + 3]) continue;
+        left = Math.min(left, x); right = Math.max(right, x);
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+      if (right >= left) {
+        // Tight per-layer sprite crops avoid storing transparent full canvases for every animated element.
+        left = Math.max(0, left - 1); right = Math.min(size - 1, right + 1);
+        top = Math.max(0, top - 1); bottom = Math.min(size - 1, bottom + 1);
+        const w = right - left + 1, h = bottom - top + 1;
+        if (trim.width !== w) trim.width = w;
+        if (trim.height !== h) trim.height = h;
+        trimCtx.clearRect(0, 0, w, h);
+        trimCtx.drawImage(canvas, left, top, w, h, 0, 0, w, h);
+        const key = `layer_${index + 1}_${layer.id.replace(/-/g, "_")}${moving ? `_frame_${i}` : ""}`;
+        movie.images[key] = new Uint8Array(await (await trim.convertToBlob({ type: "image/png" })).arrayBuffer());
+        const visible = spriteFrame(w, h, left, top);
+        movie.sprites.push({ imageKey: key, frames: moving ? Array.from({ length: frames }, (_, j) => i === j ? visible : { alpha: 0 }) : Array(frames).fill(visible) });
+      }
+      if (done % 4 === 0 || done === work - 1) progress(done, work);
+      done++;
+    }
+  }
+  if (!movie.sprites.length) throw new Error("导出区域内没有可见图层，请检查位置和透明度。");
 }
 
 self.onmessage = async ({ data: { settings, format, material, studio } }) => {
@@ -47,21 +96,19 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
       || !["png", "svga", "webp", ...(material || studio ? ["zip"] : [])].includes(format)) throw new Error("导出设置有误，请重新选择。");
     if (typeof OffscreenCanvas === "undefined") throw new Error("当前浏览器不支持导出，请使用新版 Chrome 或 Edge。");
     const canvas = new OffscreenCanvas(size, size);
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { willReadFrequently: Boolean(studio) });
     const scene = material ? readMaterial(material) : null;
-    const drawStudio = studio ? await readStudio(studio) : null;
-    const plaque = readAvatarPlaque(studio?.plaque, canvasFor);
-    const animated = drawStudio ? hasStudioMotion(studio.slots) : scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
+    const composition = studio ? await readStudio(studio) : null;
+    const animated = composition ? hasStudioMotion(composition.layers) : scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
     const frames = animated ? Math.round(duration * avatarFPS) : 1;
-    const render = (phase, only = null, includePlaque = true) => {
-      if (drawStudio) {
-        drawStudio(ctx, size, phase, only);
-        if (plaque && includePlaque && (only === null || only === "plaque")) drawAvatarPlaque(ctx, size, plaque);
+    const render = (phase, only = null) => {
+      if (composition) {
+        composition.draw(ctx, size, phase, only === null ? undefined : { only, animate: false, protectOpening: false });
       } else if (scene) drawMaterial(ctx, size, scene, material.parts, phase, only, only === null);
       else drawAvatarFrame(ctx, size, settings, phase);
     };
-    const png = async (phase, only = null, includePlaque = true) => {
-      render(phase, only, includePlaque);
+    const png = async (phase, only = null) => {
+      render(phase, only);
       return new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
     };
     const progress = (i, total) => self.postMessage({ progress: Math.round((i + 1) / total * 95) });
@@ -80,8 +127,7 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
       bytes = frames === 1 ? images[0] : packAnimatedWebP(images, size, size, 1000 / avatarFPS);
     } else if (format === "zip") {
       const files = {};
-      const layers = studio ? studioLayerOrder.filter(({ id }) => studio.slots.some((slot) => slot.id === id && slot.asset)) : scene.layers;
-      if (plaque) layers.push({ id: "plaque", name: "底部文字牌" });
+      const layers = composition ? composition.layers : scene.layers;
       for (const [index, layer] of layers.entries()) {
         files[`${index + 1}-${layer.name.replace(/[\\/:*?"<>|]/g, "-")}.png`] = await png(0, layer.id);
         progress(index, layers.length);
@@ -89,16 +135,15 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
       bytes = zipSync(files, { level: 0 });
     } else {
       const movie = { version: "2.0", params: { viewBoxWidth: size, viewBoxHeight: size, fps: avatarFPS, frames }, images: {}, sprites: [] };
-      const visible = { alpha: 1, layout: { x: 0, y: 0, width: size, height: size }, transform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 } };
-      for (let i = 0; i < frames; i++) {
-        const key = "frame_" + i;
-        movie.images[key] = await png(i / frames, null, !plaque);
-        movie.sprites.push({ imageKey: key, frames: Array.from({ length: frames }, (_, j) => j === i ? visible : { alpha: 0 }) });
-        if (i % 4 === 0 || i === frames - 1) progress(i, frames);
-      }
-      if (plaque) {
-        movie.images.plaque = await png(0, "plaque");
-        movie.sprites.push({ imageKey: "plaque", frames: Array(frames).fill(visible) });
+      if (composition) await addStudioSprites(movie, composition, canvas, ctx, frames, progress);
+      else {
+        const visible = spriteFrame(size, size);
+        for (let i = 0; i < frames; i++) {
+          const key = "frame_" + i;
+          movie.images[key] = await png(i / frames);
+          movie.sprites.push({ imageKey: key, frames: Array.from({ length: frames }, (_, j) => j === i ? visible : { alpha: 0 }) });
+          if (i % 4 === 0 || i === frames - 1) progress(i, frames);
+        }
       }
       bytes = deflate(MovieEntity.encode(MovieEntity.create(movie)).finish());
     }

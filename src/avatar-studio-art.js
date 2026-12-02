@@ -1,31 +1,57 @@
 import { avatarDurations } from "./avatar-frame-art.js";
 import { contourMotions, drawContourMotion, drawSpecularGlint, drawSurfaceSweep } from "./avatar-contour-motion.js";
 import { makeFeatherFlex } from "./avatar-feather-flex.js";
+import { defaultLettering, plaquePose, plaqueStyles } from "./avatar-plaque-art.js";
 
 export const studioDefaultDuration = 4;
 export const studioDurations = [...avatarDurations, studioDefaultDuration];
+export const studioMaxLayers = 24;
+export const studioTextAsset = "studio-text";
+export const studioImportAsset = "studio-import";
 
 const parts = [["ring", "主环"], ["crown", "皇冠"], ["wing", "羽饰", "side"], ["gem", "宝石"]];
 export const studioCollections = [
   { id: "sapphire", name: "鎏金蓝宝", accent: "#80a4ff", complete: true, parts: [["ring", "完整框"], ["side", "贝壳卷纹"]] },
   { id: "ruby", name: "鎏金红宝", accent: "#e4ac6c", parts },
   { id: "aurora", name: "极光冰晶", accent: "#a6dfff", parts },
+  { id: "insignia", name: "豪华底板", accent: "#d3a8f0" },
 ];
 
-export const studioAssets = Object.fromEntries(studioCollections.flatMap((collection) => collection.parts.map(([key, name, role = key]) => {
+export const studioAssets = Object.fromEntries([...studioCollections.flatMap((collection) => (collection.parts || []).map(([key, name, role = key]) => {
   const id = `${collection.id}-${key}`;
   const featherRoot = key === "wing" ? (collection.id === "ruby" ? [.84, .64] : [.84, .58]) : null;
-  return [id, { id, role, name: `${collection.name}·${name}`, group: collection.id, featherRoot }];
-})));
+  return [id, { id, role, name, group: collection.id, series: collection.name, cool: collection.id === "aurora", featherRoot }];
+})), ...plaqueStyles.map((style) => [style.id, { ...style, role: "plaque", group: "insignia", series: "豪华底板" }])]);
 
-export const studioSlots = [
+export const studioAnchors = [
   { id: "ring", role: "ring", name: "主环", x: 50, y: 51, scale: 83, phase: 0 },
   { id: "left", role: "side", name: "左侧饰", x: 21, y: 53, scale: 45, phase: 0 },
   { id: "right", role: "side", name: "右侧饰", x: 79, y: 53, scale: 45, phase: 0, mirror: true },
   { id: "crown", role: "crown", name: "皇冠", x: 50, y: 17, scale: 29, phase: .08 },
   { id: "gem", role: "gem", name: "底部宝石", x: 50, y: 87, scale: 26, phase: .25 },
 ];
-export const studioLayerOrder = ["left", "right", "ring", "crown", "gem"].map((id) => studioSlots.find((slot) => slot.id === id));
+export const studioKitOrder = ["left", "right", "ring", "crown", "gem"];
+const defaultPose = { x: 50, y: 50, scale: 34, angle: 0 };
+
+export function studioAsset(asset) {
+  if (Object.hasOwn(studioAssets, asset)) return studioAssets[asset];
+  if (asset === studioTextAsset) return { name: "文字", role: "text" };
+  if (asset === studioImportAsset) return { name: "导入图片", role: "image" };
+  return null;
+}
+
+export const studioImageKey = (layer) => Object.hasOwn(studioAssets, layer.asset) ? layer.asset : `layer:${layer.id}`;
+
+function studioAnchor(asset, x) {
+  const role = studioAsset(asset)?.role;
+  return role === "side" ? (x > 50 ? "right" : "left") : studioKitOrder.includes(role) ? role : null;
+}
+
+export function defaultLayerPose(layer) {
+  const pose = studioAnchors.find(({ id }) => id === layer.anchor);
+  if (pose) return { x: pose.x, y: pose.y, scale: pose.scale, angle: 0, mirror: Boolean(pose.mirror) };
+  return { ...(layer.asset === studioTextAsset || studioAsset(layer.asset)?.role === "plaque" ? plaquePose : defaultPose), mirror: false };
+}
 
 const partMotions = [
   ["still", "不移动"], ["float", "上下移动"], ["breathe", "整体缩放"], ["spin", "来回旋转"],
@@ -35,8 +61,8 @@ const sideMotions = [partMotions[0], ["flutter", "羽尖柔摆"], ...partMotions
 const partEffects = [["none", "无光效"], ["sweep", "连续扫光"], ["shimmer", "宝石闪耀"], ["aurora", "幻彩反光"]];
 const ringEffects = [partEffects[0], ...contourMotions, ...partEffects.slice(1)];
 const isContour = (type) => contourMotions.some(([id]) => id === type);
-export const studioMotionsFor = (slotId) => slotId === "left" || slotId === "right" ? sideMotions : partMotions;
-export const studioEffectsFor = (slotId) => slotId === "ring" ? ringEffects : partEffects;
+export const studioMotionsFor = (layer) => studioAsset(layer.asset)?.featherRoot ? sideMotions : partMotions;
+export const studioEffectsFor = (layer) => studioAsset(layer.asset)?.role === "ring" ? ringEffects : partEffects;
 
 function finishProfile(id, type, strength, detail) {
   const name = contourMotions.find(([key]) => key === type)[1];
@@ -69,14 +95,17 @@ function animation([type, strength, cycles], preset = null) {
   return { type, strength, cycles, preset };
 }
 
-export function applyStudioProfile(slot, profile) {
-  const action = profile.actions[slot.id];
+export function applyStudioProfile(layer, profile) {
+  const action = profile.actions[layer.anchor];
+  if (!action) return false;
   if (profile.finish) {
-    if (action?.effect) slot.effect = animation(action.effect, profile.id);
-    return;
+    layer.effect = animation(action.effect, profile.id);
+  } else {
+    const move = action.motion;
+    layer.motion = animation(move && (move[0] !== "flutter" || studioAsset(layer.asset).featherRoot) ? move : ["still", 60, 1], profile.id);
+    layer.effect = animation(action.effect || ["none", 65, 1], profile.id);
   }
-  slot.motion = animation(action?.motion || ["still", 60, 1], profile.id);
-  slot.effect = animation(action?.effect || ["none", 65, 1], profile.id);
+  return true;
 }
 
 export function studioSlotPreset(slot) {
@@ -86,47 +115,68 @@ export function studioSlotPreset(slot) {
   return effect.type !== "none" ? effect.preset : motion.preset || effect.preset;
 }
 
-export function createStudioSlots() {
-  return studioSlots.map(({ id, x, y, scale }) => {
-    const slot = { id, x, y, scale, angle: 0, asset: id === "ring" ? "sapphire-ring" : null,
-      motion: animation(["still", 60, 1]), effect: animation(["none", 65, 1]) };
-    applyStudioProfile(slot, studioProfiles[0]);
-    return slot;
-  });
+export function createStudioLayer(id, asset, { anchor = studioAnchor(asset, 0), name, x, y } = {}) {
+  const spec = studioAsset(asset);
+  const layer = { id, asset, anchor, name: name || spec.name, ...defaultLayerPose({ asset, anchor }), opacity: 100, hidden: false,
+    motion: animation(["still", 60, 1]), effect: animation(["none", 65, 1]) };
+  if (x != null) layer.x = x;
+  if (y != null) layer.y = y;
+  if (asset === studioTextAsset) layer.lettering = { ...defaultLettering };
+  return layer;
 }
 
-const activeMotion = (slot) => slot.motion.type !== "still" && slot.motion.strength > 0
-  && (slot.motion.type !== "flutter" || !!studioAssets[slot.asset]?.featherRoot);
-const activeEffect = (slot) => slot.effect.type !== "none" && slot.effect.strength > 0;
-
-export function hasStudioMotion(slots) {
-  return slots.some((slot) => slot.asset && (activeMotion(slot) || activeEffect(slot)));
+export function createStudioLayers() {
+  const ring = createStudioLayer("ring", "sapphire-ring", { name: "主环" });
+  applyStudioProfile(ring, studioProfiles[0]);
+  return [ring];
 }
 
-export const studioLimits = { x: [0, 100], y: [0, 100], scale: [5, 130], angle: [-180, 180], strength: [0, 100], cycles: [1, 3] };
+const activeMotion = (layer) => layer.motion.type !== "still" && layer.motion.strength > 0;
+const activeEffect = (layer) => layer.effect.type !== "none" && layer.effect.strength > 0;
+export const visibleStudioLayer = (layer) => !layer.hidden && layer.opacity > 0 && (layer.asset !== studioTextAsset || !!layer.lettering?.text.trim());
 
-export function validStudioSlots(slots) {
+export function studioForegroundRing(layers, layer) {
+  if (studioAsset(layer.asset)?.role !== "side") return null;
+  return layers.slice(layers.indexOf(layer) + 1).find((candidate) => visibleStudioLayer(candidate) && studioAsset(candidate.asset)?.role === "ring") || null;
+}
+
+export function studioLayerAnimated(layers, layer) {
+  if (!visibleStudioLayer(layer)) return false;
+  const ring = studioForegroundRing(layers, layer);
+  return activeMotion(layer) || activeEffect(layer) || (ring !== null && activeMotion(ring));
+}
+
+export function hasStudioMotion(layers) {
+  return layers.some((layer) => visibleStudioLayer(layer) && (activeMotion(layer) || activeEffect(layer)));
+}
+
+export const studioLimits = { x: [0, 100], y: [0, 100], scale: [5, 130], angle: [-180, 180], opacity: [0, 100], strength: [0, 100], cycles: [1, 3] };
+
+export function validStudioLayers(layers) {
   const valid = (key, value) => Number.isInteger(value) && value >= studioLimits[key][0] && value <= studioLimits[key][1];
   const channel = (options, value) => options.some(([type]) => type === value?.type) && valid("strength", value.strength) && valid("cycles", value.cycles);
-  return Array.isArray(slots) && slots.length === studioSlots.length && slots.some((slot) => slot?.asset) && studioSlots.every((definition, index) => {
-    const slot = slots[index];
-    return slot?.id === definition.id && (slot.asset === null || (Object.hasOwn(studioAssets, slot.asset) && studioAssets[slot.asset].role === definition.role))
-      && ["x", "y", "scale", "angle"].every((key) => valid(key, slot[key]))
-      && channel(studioMotionsFor(slot.id), slot.motion) && channel(studioEffectsFor(slot.id), slot.effect);
-  });
+  if (!Array.isArray(layers) || !layers.length || layers.length > studioMaxLayers) return false;
+  return layers.every((layer) => typeof layer?.id === "string" && /^[a-z][a-z0-9-]{0,25}$/.test(layer.id) && studioAsset(layer.asset)
+    && (layer.anchor === null || studioAnchors.some(({ id, role }) => id === layer.anchor && role === studioAsset(layer.asset).role))
+    && typeof layer.name === "string" && layer.name.length > 0 && layer.name.length < 90 && typeof layer.hidden === "boolean" && typeof layer.mirror === "boolean"
+    && (layer.asset !== studioTextAsset || (typeof layer.lettering?.text === "string" && Array.from(layer.lettering.text).length <= 18))
+    && ["x", "y", "scale", "angle", "opacity"].every((key) => valid(key, layer[key]))
+    && channel(studioMotionsFor(layer), layer.motion) && channel(studioEffectsFor(layer), layer.effect))
+    && new Set(layers.map(({ id }) => id)).size === layers.length && layers.some(visibleStudioLayer);
 }
 
-function animationTime(definition, animation, phase) {
-  return { turn: (phase * animation.cycles + definition.phase) % 1, intensity: animation.strength / 100 };
+function animationTime(layer, animation, phase) {
+  const offset = studioAnchors.find(({ id }) => id === layer.anchor)?.phase || 0;
+  return { turn: (phase * animation.cycles + offset) % 1, intensity: animation.strength / 100 };
 }
 
-function studioPose(definition, slot, phase, draft) {
-  const { turn, intensity } = animationTime(definition, slot.motion, phase);
+function studioPose(layer, phase, draft) {
+  const { turn, intensity } = animationTime(layer, layer.motion, phase);
   const wave = Math.sin(turn * Math.PI * 2);
-  const direction = definition.mirror ? -1 : 1;
+  const direction = layer.mirror ? -1 : 1;
   const pose = { x: 0, y: 0, angle: 0, scale: 1, turn, intensity };
   if (draft || !intensity) return pose;
-  switch (slot.motion.type) {
+  switch (layer.motion.type) {
     case "breathe": pose.scale = 1 + wave * .055 * intensity; break;
     case "float": pose.y = wave * .027 * intensity; break;
     case "spin": pose.angle = wave * Math.PI * intensity * direction; break;
@@ -163,14 +213,14 @@ function readOpening(image, makeCanvas) {
   return points;
 }
 
-function position(ctx, size, { slot, definition, pose }) {
-  ctx.translate(size * (slot.x / 100 + pose.x), size * (slot.y / 100 + pose.y));
-  ctx.rotate(slot.angle * Math.PI / 180 + pose.angle);
-  ctx.scale(pose.scale * (definition.mirror ? -1 : 1), pose.scale);
+function position(ctx, { layer, pose, cx, cy, angle }) {
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.scale(pose.scale * (layer.mirror ? -1 : 1), pose.scale);
 }
 
 export function createStudioRenderer(makeCanvas) {
-  const openings = new WeakMap(), feathers = new WeakMap();
+  const openings = new WeakMap(), feathers = new WeakMap(), hitMasks = new WeakMap();
   const detail = makeCanvas(1, 1);
   const light = detail.getContext("2d");
 
@@ -186,12 +236,13 @@ export function createStudioRenderer(makeCanvas) {
     const innerW = w - mx * 2, innerH = h - my * 2;
     const tau = Math.PI * 2;
     const span = Math.min(innerW, innerH);
-    const cool = slot.asset.startsWith("aurora-");
+    const spec = studioAsset(slot.asset);
+    const cool = spec.cool;
     const palette = cool ? ["239,253,255", "139,214,255"] : ["255,251,228", "255,186,62"];
     if (slot.effect.type === "sweep") {
       drawSurfaceSweep(light, w, h, { turn, intensity }, palette);
     } else if (slot.effect.type === "shimmer") {
-      const anchor = studioAssets[slot.asset].featherRoot || (slot.asset === "sapphire-side" ? [.27, .61] : [.50, .50]);
+      const anchor = spec.featherRoot || (slot.asset === "sapphire-side" ? [.27, .61] : [.50, .50]);
       const pulse = ((1 - Math.cos(turn * tau)) / 2) ** 7;
       drawSpecularGlint(light, mx + anchor[0] * innerW, my + anchor[1] * innerH, span * .19, pulse * intensity, palette);
     } else {
@@ -212,53 +263,46 @@ export function createStudioRenderer(makeCanvas) {
     return detail;
   }
 
-  return (ctx, size, slots, images, phase = 0, only = null) => {
+  function draw(ctx, size, layers, images, phase = 0, { only = null, animate = true, protectOpening = true } = {}) {
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingQuality = "high";
     const pieces = [];
-    for (const definition of studioLayerOrder) {
-      if (only !== null && definition.id !== only) continue;
-      const slot = slots.find(({ id }) => definition.id === id);
-      const image = images.get(slot.asset);
+    for (const layer of layers) {
+      if (!visibleStudioLayer(layer)) continue;
+      const image = images.get(studioImageKey(layer));
       if (!image) continue;
-      const scale = size * slot.scale / (100 * Math.max(image.width, image.height));
-      pieces.push({ slot, definition, image, width: image.width * scale, height: image.height * scale,
-        pose: studioPose(definition, slot, phase, only !== null) });
+      const scale = size * layer.scale / (100 * Math.max(image.width, image.height));
+      const pose = studioPose(layer, phase, !animate);
+      pieces.push({ layer, image, width: image.width * scale, height: image.height * scale, pose,
+        cx: size * (layer.x / 100 + pose.x), cy: size * (layer.y / 100 + pose.y), angle: layer.angle * Math.PI / 180 + pose.angle });
     }
-
-    function drawPiece(piece) {
-      const { slot, definition, pose, width, height } = piece;
+    const plan = new Map(pieces.map((piece) => [piece.layer.id, piece]));
+    for (const piece of pieces) {
+      const { layer, pose, width, height } = piece;
+      if (only !== null && layer.id !== only) continue;
       let art = piece.image, mx = 0, my = 0;
-      if (only === null && slot.motion.type === "flutter" && activeMotion(slot)) {
-        if (!feathers.has(art)) feathers.set(art, makeFeatherFlex(art, studioAssets[slot.asset].featherRoot, makeCanvas));
+      if (animate && layer.motion.type === "flutter" && activeMotion(layer)) {
+        if (!feathers.has(art)) feathers.set(art, makeFeatherFlex(art, studioAsset(layer.asset).featherRoot, makeCanvas));
         const feather = feathers.get(art);
         feather.paint(pose.turn, pose.intensity);
         art = feather.surface;
         mx = width * feather.padding[0];
         my = height * feather.padding[1];
       }
-      const glow = only === null && activeEffect(slot) ? animationTime(definition, slot.effect, phase) : null;
-      const contour = glow && isContour(slot.effect.type);
-      if (glow && !contour) art = litArt(art, width + mx * 2, height + my * 2, [mx, my], slot, glow);
+      const glow = animate && activeEffect(layer) ? animationTime(layer, layer.effect, phase) : null;
+      const contour = glow && isContour(layer.effect.type);
+      if (glow && !contour) art = litArt(art, width + mx * 2, height + my * 2, [mx, my], layer, glow);
       ctx.save();
-      position(ctx, size, piece);
-      ctx.drawImage(art, -width / 2 - mx, -height / 2 - my, width + mx * 2, height + my * 2);
-      if (contour) drawContourMotion(ctx, width, height, slot.effect.type, glow, slot.asset);
-      ctx.restore();
-    }
-
-    const rear = pieces.filter(({ definition }) => definition.role === "side");
-    if (rear.length) {
-      ctx.save();
-      const ring = pieces.find(({ definition }) => definition.id === "ring");
+      const ring = protectOpening ? plan.get(studioForegroundRing(layers, layer)?.id) : null;
       if (ring) {
         if (!openings.has(ring.image)) openings.set(ring.image, readOpening(ring.image, makeCanvas));
         const opening = openings.get(ring.image);
         if (opening) {
+          piece.mask = { ring, opening };
           ctx.beginPath();
           ctx.arc(size / 2, size / 2, size * 2, 0, Math.PI * 2);
           ctx.save();
-          position(ctx, size, ring);
+          position(ctx, ring);
           for (const [index, [x, y]] of opening.entries()) {
             if (index === 0) ctx.moveTo(x * ring.width, y * ring.height);
             else ctx.lineTo(x * ring.width, y * ring.height);
@@ -268,9 +312,48 @@ export function createStudioRenderer(makeCanvas) {
           ctx.clip("evenodd");
         }
       }
-      rear.forEach(drawPiece);
+      ctx.globalAlpha = layer.opacity / 100;
+      position(ctx, piece);
+      ctx.drawImage(art, -width / 2 - mx, -height / 2 - my, width + mx * 2, height + my * 2);
+      if (contour) drawContourMotion(ctx, width, height, layer.effect.type, glow, layer.asset);
       ctx.restore();
     }
-    for (const piece of pieces) if (piece.definition.role !== "side") drawPiece(piece);
-  };
+    return pieces;
+  }
+
+  function relative(piece, x, y) {
+    const dx = x - piece.cx, dy = y - piece.cy;
+    const c = Math.cos(piece.angle), s = Math.sin(piece.angle), { scale } = piece.pose;
+    return [(dx * c + dy * s) / (piece.width * scale) * (piece.layer.mirror ? -1 : 1), (-dx * s + dy * c) / (piece.height * scale)];
+  }
+
+  function inOpening({ ring, opening }, x, y) {
+    const [px, py] = relative(ring, x, y);
+    let inside = false;
+    for (let i = 0, j = opening.length - 1; i < opening.length; j = i++) {
+      const [ax, ay] = opening[i], [bx, by] = opening[j];
+      if ((ay > py) !== (by > py) && px < (bx - ax) * (py - ay) / (by - ay) + ax) inside = !inside;
+    }
+    return inside;
+  }
+
+  function hit(pieces, x, y) {
+    for (let i = pieces.length - 1; i >= 0; i--) {
+      const piece = pieces[i];
+      const [u, v] = relative(piece, x, y);
+      if (u < -.5 || u >= .5 || v < -.5 || v >= .5 || (piece.mask && inOpening(piece.mask, x, y))) continue;
+      const { image } = piece;
+      if (!hitMasks.has(image)) {
+        const ratio = 128 / Math.max(image.width, image.height);
+        const w = Math.max(1, Math.round(image.width * ratio)), h = Math.max(1, Math.round(image.height * ratio));
+        const painter = makeCanvas(w, h).getContext("2d", { willReadFrequently: true });
+        painter.drawImage(image, 0, 0, w, h);
+        hitMasks.set(image, painter.getImageData(0, 0, w, h));
+      }
+      const { data, width, height } = hitMasks.get(image);
+      if (data[(Math.floor((v + .5) * height) * width + Math.floor((u + .5) * width)) * 4 + 3] > 40) return piece.layer;
+    }
+    return null;
+  }
+  return { draw, hit };
 }
