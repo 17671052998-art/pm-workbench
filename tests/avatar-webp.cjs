@@ -57,4 +57,5 @@ module.exports = async function verifyWebPDownload(page, size, frames) {
     assert.equal(parsed.loops, true);
     assert.notEqual(parsed.images[0].pixels, parsed.images[1].pixels);
   }
+  return download;
 };

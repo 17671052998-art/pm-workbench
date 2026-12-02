@@ -1,30 +1,47 @@
+import { avatarDurations } from "./avatar-frame-art.js";
+import { contourMotions, drawContourMotion } from "./avatar-contour-motion.js";
+
+export const studioDefaultDuration = 4;
+export const studioDurations = [...avatarDurations, studioDefaultDuration];
+
+const parts = [["ring", "主环"], ["crown", "皇冠"], ["wing", "羽饰", "side"], ["gem", "宝石"]];
 export const studioCollections = [
-  { id: "ruby", name: "鎏金红宝", accent: "#e4ac6c" },
-  { id: "aurora", name: "极光冰晶", accent: "#a6dfff" },
+  { id: "sapphire", name: "鎏金蓝宝", accent: "#80a4ff", complete: true, parts: [["ring", "完整框"], ["side", "贝壳卷纹"]] },
+  { id: "ruby", name: "鎏金红宝", accent: "#e4ac6c", parts },
+  { id: "aurora", name: "极光冰晶", accent: "#a6dfff", parts },
 ];
 
-const roles = [["ring", "主环"], ["crown", "皇冠"], ["wing", "羽饰"], ["gem", "宝石"]];
-export const studioAssets = Object.fromEntries(studioCollections.flatMap((collection) => roles.map(([role, name]) => {
-  const id = `${collection.id}-${role}`;
+export const studioAssets = Object.fromEntries(studioCollections.flatMap((collection) => collection.parts.map(([key, name, role = key]) => {
+  const id = `${collection.id}-${key}`;
   return [id, { id, role, name: `${collection.name}·${name}`, group: collection.id }];
 })));
 
 // Array order is also back-to-front drawing order and ZIP numbering.
 export const studioSlots = [
   { id: "ring", role: "ring", name: "主环", x: 50, y: 51, scale: 83, phase: 0 },
-  { id: "left", role: "wing", name: "左羽饰", x: 21, y: 53, scale: 45, phase: 0 },
-  { id: "right", role: "wing", name: "右羽饰", x: 79, y: 53, scale: 45, phase: 0, mirror: true },
+  { id: "left", role: "side", name: "左侧饰", x: 21, y: 53, scale: 45, phase: 0 },
+  { id: "right", role: "side", name: "右侧饰", x: 79, y: 53, scale: 45, phase: 0, mirror: true },
   { id: "crown", role: "crown", name: "皇冠", x: 50, y: 17, scale: 29, phase: .08 },
   { id: "gem", role: "gem", name: "底部宝石", x: 50, y: 87, scale: 26, phase: .25 },
 ];
 
-export const studioMotions = [
-  ["still", "静止"], ["sweep", "流光扫过"], ["shimmer", "宝石闪耀"], ["aurora", "极光变色"],
+const partMotions = [
+  ["still", "静止"], ["sweep", "流光扫过"], ["shimmer", "局部闪耀"], ["aurora", "极光变色"],
   ["breathe", "呼吸缩放"], ["float", "上下漂浮"], ["swing", "左右摇摆"], ["shake", "快速晃动"],
   ["flutter", "羽翼扇动"], ["bounce", "弹跳回落"],
 ];
+export const studioMotionsFor = (slotId) => slotId === "ring" ? [...contourMotions, ...partMotions] : partMotions;
+
+function finishProfile(id, type, strength, detail) {
+  const name = contourMotions.find(([key]) => key === type)[1];
+  return { id, name, detail, finish: true, actions: Object.fromEntries(studioSlots.map(({ id: slotId }) =>
+    [slotId, slotId === "ring" ? [type, strength, 1] : ["still", 0, 1]])) };
+}
 
 export const studioProfiles = [
+  finishProfile("gold-duet", "duet", 86, "两束金光从顶部绕两侧流动，在底部汇合。框体不动。"),
+  finishProfile("ring-comet", "comet", 78, "一束亮点拖着细光尾绕框一周。框体不动。"),
+  finishProfile("jewel-glints", "jewels", 86, "四处宝石依次闪出高光，不移动框体。"),
   { id: "coronation", name: "加冕流光", detail: "主环扫光 · 皇冠摇摆 · 羽饰舒展 · 宝石闪耀", actions: {
     ring: ["sweep", 66, 1], left: ["flutter", 58, 1], right: ["flutter", 58, 1], crown: ["swing", 55, 1], gem: ["shimmer", 74, 2],
   } },
@@ -45,7 +62,7 @@ export function studioPresetMotion(profile, slotId) {
 }
 
 export function createStudioSlots() {
-  return studioSlots.map(({ id, x, y, scale, role }) => ({ id, x, y, scale, angle: 0, asset: `ruby-${role}`, motion: studioPresetMotion(studioProfiles[0], id) }));
+  return studioSlots.map(({ id, x, y, scale }) => ({ id, x, y, scale, angle: 0, asset: id === "ring" ? "sapphire-ring" : null, motion: studioPresetMotion(studioProfiles[0], id) }));
 }
 
 export function hasStudioMotion(slots) {
@@ -60,7 +77,7 @@ export function validStudioSlots(slots) {
     const slot = slots[index];
     return slot?.id === definition.id && (slot.asset === null || (Object.hasOwn(studioAssets, slot.asset) && studioAssets[slot.asset].role === definition.role))
       && ["x", "y", "scale", "angle"].every((key) => valid(key, slot[key]))
-      && studioMotions.some(([type]) => type === slot.motion?.type)
+      && studioMotionsFor(slot.id).some(([type]) => type === slot.motion?.type)
       && valid("strength", slot.motion.strength) && valid("cycles", slot.motion.cycles);
   });
 }
@@ -119,6 +136,7 @@ export function createStudioRenderer(makeCanvas) {
   return (ctx, size, slots, images, phase = 0, only = null) => {
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingQuality = "high";
+    let contour;
     for (const [index, slot] of slots.entries()) {
       if (only !== null && slot.id !== only) continue;
       const image = images.get(slot.asset);
@@ -127,12 +145,21 @@ export function createStudioRenderer(makeCanvas) {
       const view = studioPose(definition, only === null ? slot.motion : { type: "still", strength: 0, cycles: 1 }, phase);
       const sourceScale = size * slot.scale / (100 * Math.max(image.width, image.height));
       const width = image.width * sourceScale, height = image.height * sourceScale;
+      if (view.intensity && slot.id === "ring" && contourMotions.some(([type]) => type === slot.motion.type)) contour = { slot, width, height, view };
       const art = view.intensity && ["sweep", "shimmer", "aurora"].includes(slot.motion.type) ? litArt(image, width, height, slot.motion.type, view) : image;
       ctx.save();
       ctx.translate(size * (slot.x / 100 + view.x), size * (slot.y / 100 + view.y));
       ctx.rotate(slot.angle * Math.PI / 180 + view.angle);
       ctx.scale(view.scaleX * (definition.mirror ? -1 : 1), view.scaleY);
       ctx.drawImage(art, -width / 2, -height / 2, width, height);
+      ctx.restore();
+    }
+    if (contour) {
+      const { slot, width, height, view } = contour;
+      ctx.save();
+      ctx.translate(size * slot.x / 100, size * slot.y / 100);
+      ctx.rotate(slot.angle * Math.PI / 180);
+      drawContourMotion(ctx, width, height, slot.motion.type, view, slot.asset);
       ctx.restore();
     }
   };

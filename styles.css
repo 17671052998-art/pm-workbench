@@ -571,6 +571,8 @@ kbd { padding: 1px 4px; border: 1px solid #d9dde7; border-radius: 4px; color: #a
 .avatar-studio-asset img { position: absolute; inset: 5% 4%; width: 92%; height: 90%; object-fit: contain; }
 .avatar-studio-asset strong { font-size: 11px; }
 .avatar-studio-profiles { display: grid; gap: 6px; }
+.avatar-studio-placement > .avatar-studio-profiles { margin-top: 8px; }
+[data-studio-collection="sapphire"] .avatar-studio-assets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .avatar-studio-profile { display: flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; }
 .avatar-studio-profile[data-active="true"] { border-color: #a9a3f3; background: #f6f4ff; }
 .avatar-studio-profile-main { display: grid; flex: 1; min-width: 0; gap: 3px; padding: 4px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: grab; }

@@ -4,7 +4,7 @@ import { MovieEntity } from "./svga-schema.js";
 import { packAnimatedWebP } from "./avatar-webp.js";
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
-import { createStudioRenderer, hasStudioMotion, studioSlots, validStudioSlots } from "./avatar-studio-art.js";
+import { createStudioRenderer, hasStudioMotion, studioDurations, studioSlots, validStudioSlots } from "./avatar-studio-art.js";
 
 function readMaterial({ source, map, parts }) {
   const { width, height, data } = source;
@@ -37,7 +37,7 @@ async function readStudio({ slots, assets }) {
 self.onmessage = async ({ data: { settings, format, material, studio } }) => {
   try {
     const { id, colors, width, motion, duration, size } = settings;
-    if (!avatarSizes.includes(size) || !avatarDurations.includes(duration)
+    if (!avatarSizes.includes(size) || !(studio ? studioDurations : avatarDurations).includes(duration)
       || !avatarPresets.some((item) => item.id === id) || !avatarMotions.some(([key]) => key === motion)
       || !Number.isInteger(width) || width < 3 || width > 9 || !Array.isArray(colors)
       || colors.length !== 2 || !colors.every((color) => /^#[0-9a-f]{6}$/i.test(color))

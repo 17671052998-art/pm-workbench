@@ -20,13 +20,75 @@ module.exports = async function testAvatarStudio(page) {
   await $("avatarToolOpen").click();
   await page.waitForFunction(() => !document.querySelector("#avatarPNG").disabled);
   assert.equal(await $("avatarModeStudio").getAttribute("aria-pressed"), "true");
-  assert.match(await setting("Count").textContent(), /5 \/ 5/);
-  assert.equal(await setting("State").textContent(), "加冕流光");
-  assert.equal(await setting("Type").inputValue(), "sweep");
+  assert.match(await setting("Count").textContent(), /1 \/ 5/);
+  assert.equal(await setting("State").textContent(), "双弧金辉");
+  assert.equal(await setting("Type").inputValue(), "duet");
+  assert.match(await $("avatarExportInfo").textContent(), /20 FPS · 80 帧/);
+  assert.equal(await slot("left").locator("img").isVisible(), false);
+  assert.equal(await slot("right").locator("img").isVisible(), false);
+  await page.screenshot({ path: "/tmp/pm-workbench-sapphire-studio.png", fullPage: true });
+  await $("avatarSize").selectOption("160");
+  const finished = await verifyWebPDownload(page, 160, 80);
+  await finished.saveAs("/tmp/pm-workbench-sapphire-preview.webp");
+  const travel = await page.evaluate(async (bytes) => {
+    const decoder = new ImageDecoder({ data: Uint8Array.from(atob(bytes), (character) => character.charCodeAt(0)), type: "image/webp" });
+    await decoder.tracks.ready;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 160;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const getPixels = async (frameIndex) => {
+      const { image } = await decoder.decode({ frameIndex });
+      ctx.clearRect(0, 0, 160, 160);
+      ctx.drawImage(image, 0, 0);
+      image.close();
+      return ctx.getImageData(0, 0, 160, 160).data;
+    };
+    try {
+      const base = await getPixels(0);
+      const samples = [];
+      for (const index of [11, 36, 64]) {
+        const frame = await getPixels(index), change = [0, 0, 0, 0];
+        for (let y = 0; y < 160; y++) for (let x = 0; x < 160; x++) {
+          const i = (y * 160 + x) * 4;
+          const delta = Math.abs(frame[i + 3] - base[i + 3]);
+          const colors = Math.abs(frame[i] - base[i]) + Math.abs(frame[i + 1] - base[i + 1]) + Math.abs(frame[i + 2] - base[i + 2]);
+          if (delta < 30 && (frame[i + 3] < 80 || colors < 52)) continue;
+          if (y < 54) change[0]++;
+          if (x < 53 && y >= 54 && y <= 108) change[1]++;
+          if (x > 107 && y >= 54 && y <= 108) change[2]++;
+          if (y > 108) change[3]++;
+        }
+        samples.push({ change, alpha: frame[(80 * 160 + 80) * 4 + 3] });
+      }
+      return samples;
+    } finally { decoder.close(); }
+  }, (await fs.readFile(await finished.path())).toString("base64"));
+  assert.ok(travel.every(({ alpha }) => alpha === 0));
+  assert.ok(travel[0].change[0] > 40 && travel[0].change[3] < travel[0].change[0] / 4, JSON.stringify(travel));
+  assert.ok(travel[1].change[1] > 45 && travel[1].change[2] > 45, JSON.stringify(travel));
+  assert.ok(travel[2].change[3] > 45 && travel[2].change[0] < travel[2].change[3] / 4, JSON.stringify(travel));
+
+  await setting("ShowMotion").click();
+  assert.equal(await page.locator("[data-studio-preset]:visible").count(), 3);
+  await page.locator('[data-studio-apply="ring-comet"]').click();
+  await slot("ring").click();
+  assert.equal(await setting("Type").inputValue(), "comet");
+  await setting("Quick").selectOption("jewel-glints");
+  assert.equal(await setting("Type").inputValue(), "jewels");
+  await tab("library").click();
+  await art("sapphire-side").dragTo(slot("left"));
+  assert.match(await slot("left").locator("img").getAttribute("src"), /sapphire-side\.webp$/);
+  await page.locator('[data-studio-set="sapphire"]').click();
+  assert.match(await setting("Count").textContent(), /1 \/ 5/);
+  await page.locator('[data-studio-set="ruby"]').click();
+  await setting("ShowMotion").click();
+  const more = page.locator("#avatarStudio-motion details");
+  await more.locator("summary").click();
+  await page.locator('[data-studio-apply="coronation"]').click();
   const ruby = await preview();
 
   await tab("library").click();
-  assert.equal(await page.locator("[data-studio-asset]:visible").count(), 8);
+  assert.equal(await page.locator("[data-studio-asset]:visible").count(), 10);
   await page.waitForFunction(() => [...document.querySelectorAll("[data-studio-asset] img")].every((img) => img.complete && img.naturalWidth));
   await page.screenshot({ path: "/tmp/pm-workbench-avatar-studio.png", fullPage: true });
   await setting("Filter").selectOption("aurora");
@@ -59,7 +121,7 @@ module.exports = async function testAvatarStudio(page) {
   assert.equal(await slot("right").locator("small").textContent(), "自定义");
 
   await setting("ShowMotion").click();
-  assert.equal(await page.locator("[data-studio-preset]:visible").count(), 4);
+  assert.equal(await page.locator("[data-studio-preset]:visible").count(), 7);
   await page.locator('[data-studio-preset="celebration"]').dragTo(slot("crown"));
   await slot("crown").click();
   assert.equal(await setting("State").textContent(), "登场庆典");
@@ -69,7 +131,7 @@ module.exports = async function testAvatarStudio(page) {
   assert.equal(await page.locator('[data-studio-slot] small').allTextContents().then((labels) => labels.every((label) => label === "星耀呼吸")), true);
   await slot("right").click();
   assert.equal(await setting("Type").inputValue(), "swing");
-  await page.locator(".avatar-studio-placement summary").click();
+  await page.locator("#avatarStudio-attributes .avatar-studio-placement summary").click();
   const x = page.locator('[data-studio-geometry="x"]');
   await x.fill("78");
   await x.press("Tab");
@@ -104,7 +166,7 @@ module.exports = async function testAvatarStudio(page) {
   await verifyWebPDownload(page, 160, 24);
   const zip = await download("avatarZip");
   const files = unzipSync(await fs.readFile(await zip.path()));
-  assert.deepEqual(Object.keys(files), ["1-主环.png", "2-左羽饰.png", "3-右羽饰.png", "4-皇冠.png", "5-底部宝石.png"]);
+  assert.deepEqual(Object.keys(files), ["1-主环.png", "2-左侧饰.png", "3-右侧饰.png", "4-皇冠.png", "5-底部宝石.png"]);
   assert.ok(Object.values(files).every((bytes) => Buffer.from(bytes).readUInt32BE(16) === 160));
   await $("avatarBack").click();
   await page.emulateMedia({ reducedMotion: null });

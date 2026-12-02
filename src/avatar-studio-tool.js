@@ -1,5 +1,4 @@
-import { avatarDurations } from "./avatar-frame-art.js";
-import { createStudioRenderer, createStudioSlots, hasStudioMotion, studioAssets, studioCollections, studioLimits, studioMotions, studioPresetMotion, studioProfiles, studioSlots } from "./avatar-studio-art.js";
+import { createStudioRenderer, createStudioSlots, hasStudioMotion, studioAssets, studioCollections, studioDefaultDuration, studioDurations, studioLimits, studioMotionsFor, studioPresetMotion, studioProfiles, studioSlots } from "./avatar-studio-art.js";
 
 const libraryURL = new URL("./avatar-library/", document.currentScript.src);
 const assetType = "application/x-orbit-avatar-asset";
@@ -7,13 +6,20 @@ const profileType = "application/x-orbit-avatar-motion";
 const tabs = [["attributes", "属性"], ["library", "素材库"], ["motion", "动效模板"]];
 const geometry = [["x", "水平位置", "%"], ["y", "垂直位置", "%"], ["scale", "零件大小", "%"], ["angle", "旋转角度", "°"]];
 
+function renderStudioProfiles(finish) {
+  return `<div class="avatar-studio-profiles">${studioProfiles.filter((profile) => Boolean(profile.finish) === finish).map(({ id, name, detail }) => `<div class="avatar-studio-profile" data-studio-profile="${id}">
+    <button class="avatar-studio-profile-main" type="button" draggable="true" data-studio-preset="${id}" aria-label="将${name}应用到${finish ? "主环" : "当前槽"}"><strong>${name}</strong><span>${detail}</span></button>
+    <button class="btn secondary" data-studio-apply="${id}" type="button" aria-label="将${name}一键应用到全部槽位">一键应用</button>
+  </div>`).join("")}</div>`;
+}
+
 export function renderAvatarStudio() {
   return `<section id="avatarStudioSettings" class="avatar-studio" aria-labelledby="avatarStudioTitle">
     <div class="avatar-studio-heading">
       <div><span class="avatar-studio-kicker">零件工作室</span><h3 id="avatarStudioTitle">搭配你的专属头像框</h3></div>
       <button id="avatarStudioShowMotion" class="btn primary" type="button">选择动效模板</button>
     </div>
-    <div class="avatar-studio-help"><p class="tool-hint">从素材库拖入零件，从动效模板拖入动作。也可以点击添加。</p><span id="avatarStudioCount" class="avatar-studio-count"></span></div>
+    <div class="avatar-studio-help"><p class="tool-hint">完整框可直接用；皇冠、侧饰和宝石按需搭配。</p><span id="avatarStudioCount" class="avatar-studio-count"></span></div>
     <div class="avatar-studio-slots" role="group" aria-label="头像框素材槽">
       ${studioSlots.map(({ id, name }) => `<button type="button" class="avatar-studio-slot" data-studio-slot="${id}" aria-pressed="${id === 'ring'}">
         <span class="avatar-studio-icon" aria-hidden="true"><img alt="" hidden><span>＋</span></span><strong>${name}</strong><small></small>
@@ -26,12 +32,12 @@ export function renderAvatarStudio() {
       <div class="avatar-studio-selection"><strong id="avatarStudioSelected"></strong><span id="avatarStudioState" class="avatar-studio-state"></span></div>
       <p id="avatarStudioAssetName" class="tool-hint"></p>
       <div class="avatar-studio-fields">
-        <label>动效<select id="avatarStudioType">${studioMotions.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select></label>
+        <label>动效<select id="avatarStudioType"></select></label>
         <label>一轮内重复<select id="avatarStudioCycles"><option value="1">1 次</option><option value="2">2 次</option><option value="3">3 次</option></select></label>
         <label class="avatar-studio-range">动效强度 <output id="avatarStudioStrengthValue" for="avatarStudioStrength"></output><input id="avatarStudioStrength" type="range" min="0" max="100" step="1"></label>
       </div>
       <div class="avatar-studio-actions">
-        <label>套用动效<select id="avatarStudioQuick"><option value="">选择模板</option>${studioProfiles.map(({ id, name }) => `<option value="${id}">${name}</option>`).join("")}</select></label>
+        <label>套用动效<select id="avatarStudioQuick"></select></label>
         <button id="avatarStudioRemove" class="btn secondary" type="button">清空素材</button>
       </div>
       <details class="avatar-studio-placement"><summary>调整零件位置、大小和角度</summary>
@@ -41,19 +47,17 @@ export function renderAvatarStudio() {
     </div>
     <div id="avatarStudio-library" class="avatar-studio-pane" hidden>
       <div class="avatar-studio-selection"><strong>豪华素材库</strong><label class="avatar-studio-filter">系列 <select id="avatarStudioFilter"><option value="all">全部</option>${studioCollections.map(({ id, name }) => `<option value="${id}">${name}</option>`).join("")}</select></label></div>
-      ${studioCollections.map(({ id, name, accent }) => `<section class="avatar-studio-collection" data-studio-collection="${id}" style="--collection-accent:${accent}">
-        <div class="avatar-studio-collection-head"><h4>${name}</h4><button class="avatar-reset" data-studio-set="${id}" type="button">使用整套素材</button></div>
+      ${studioCollections.map(({ id, name, accent, complete }) => `<section class="avatar-studio-collection" data-studio-collection="${id}" style="--collection-accent:${accent}">
+        <div class="avatar-studio-collection-head"><h4>${name}</h4><button class="avatar-reset" data-studio-set="${id}" type="button">${complete ? "仅使用完整框" : "使用整套素材"}</button></div>
         <div class="avatar-studio-assets">${Object.values(studioAssets).filter((asset) => asset.group === id).map((asset) => `<button class="avatar-studio-asset" data-studio-asset="${asset.id}" draggable="true" type="button" aria-label="添加${asset.name}"><span><img alt="" draggable="false"></span><strong>${asset.name.split("·")[1]}</strong></button>`).join("")}</div>
       </section>`).join("")}
     </div>
     <div id="avatarStudio-motion" class="avatar-studio-pane" hidden>
-      <p class="tool-hint">每套模板针对五个槽位搭配动作。整套应用会替换全部动效，包括自定义动效；不会改变素材和位置。</p>
-      <div class="avatar-studio-profiles">${studioProfiles.map(({ id, name, detail }, i) => `<div class="avatar-studio-profile" data-studio-profile="${id}" data-active="${i === 0}">
-        <button class="avatar-studio-profile-main" type="button" draggable="true" data-studio-preset="${id}" aria-label="将${name}应用到当前槽"><strong>${name}</strong><span>${detail}</span></button>
-        <button class="btn secondary" data-studio-apply="${id}" type="button" aria-label="将${name}一键应用到全部槽位">一键应用</button>
-      </div>`).join("")}</div>
+      <p class="tool-hint">沿框光效只作用于主环。可拖到相应槽位；一键应用会替换全部槽位的动效，不改素材和位置。</p>
+      ${renderStudioProfiles(true)}
+      <details class="avatar-studio-placement"><summary>更多零件动效：摇摆、振翼、呼吸等</summary>${renderStudioProfiles(false)}</details>
     </div>
-    <div class="avatar-studio-footer"><label>一轮时长 <select id="avatarStudioDuration">${avatarDurations.map((seconds) => `<option value="${seconds}" ${seconds === 2.4 ? "selected" : ""}>${seconds} 秒</option>`).join("")}</select></label><button type="button" id="avatarStudioRetry" class="avatar-reset" hidden>重试加载素材</button></div>
+    <div class="avatar-studio-footer"><label>一轮时长 <select id="avatarStudioDuration">${studioDurations.map((seconds) => `<option value="${seconds}" ${seconds === studioDefaultDuration ? "selected" : ""}>${seconds} 秒</option>`).join("")}</select></label><button type="button" id="avatarStudioRetry" class="avatar-reset" hidden>重试加载素材</button></div>
     <p id="avatarStudioNotice" class="tool-status" role="status" hidden></p>
   </section>`;
 }
@@ -90,19 +94,25 @@ export function mountAvatarStudio(root, on, changed) {
     $("State").textContent = presetName(slot.motion);
     $("State").dataset.custom = String(slot.motion.preset === "custom");
     $("AssetName").textContent = slot.asset ? studioAssets[slot.asset].name : "槽位为空，添加素材后会应用当前动效。";
-    $("Type").value = slot.motion.type;
+    const motionSelect = $("Type");
+    if (motionSelect.dataset.slot !== slot.id) {
+      motionSelect.replaceChildren(...studioMotionsFor(slot.id).map(([id, label]) => new Option(label, id)));
+      $("Quick").replaceChildren(new Option("选择模板", ""), ...studioProfiles.filter(({ finish }) => !finish || slot.id === "ring").map(({ id, name }) => new Option(name, id)));
+      motionSelect.dataset.slot = slot.id;
+    }
+    motionSelect.value = slot.motion.type;
     $("Strength").value = slot.motion.strength;
     $("StrengthValue").value = `${slot.motion.strength}%`;
     $("Cycles").value = slot.motion.cycles;
     $("Cycles").disabled = $("Strength").disabled = slot.motion.type === "still";
-    $("Quick").value = findProfile(slot.motion.preset)?.id || "";
+    $("Quick").value = [...$("Quick").options].some(({ value }) => value === slot.motion.preset) ? slot.motion.preset : "";
     $("Remove").disabled = slot.asset === null;
     for (const field of geometryUI) field.value = slot[field.dataset.studioGeometry];
     for (const button of slotsUI) {
       const item = findSlot(button.dataset.studioSlot);
       const img = button.querySelector("img");
       button.setAttribute("aria-pressed", String(item === slot));
-      button.querySelector("small").textContent = presetName(item.motion);
+      button.querySelector("small").textContent = item.asset ? presetName(item.motion) : "可选 · 空槽";
       img.hidden = !item.asset || !started;
       if (!img.hidden && img.src !== imageURL(item.asset)) img.src = imageURL(item.asset);
       button.querySelector(".avatar-studio-icon > span").hidden = !img.hidden;
@@ -137,7 +147,7 @@ export function mountAvatarStudio(root, on, changed) {
   function autoPlace(assetId, x = null) {
     if (!Object.hasOwn(studioAssets, assetId)) return;
     const { role } = studioAssets[assetId];
-    const id = role === "wing" && x !== null ? (x < .5 ? "left" : "right")
+    const id = role === "side" && x !== null ? (x < .5 ? "left" : "right")
       : findDefinition().role === role ? selected : studioSlots.find((slot) => slot.role === role).id;
     place(assetId, id);
   }
@@ -146,6 +156,7 @@ export function mountAvatarStudio(root, on, changed) {
     const profile = findProfile(id);
     if (!profile) return;
     if (slotId) {
+      if (profile.finish && slotId !== "ring") return notice(`「${profile.name}」用于主环。请拖到主环，或一键应用。`, true);
       selected = slotId;
       findSlot(slotId).motion = studioPresetMotion(profile, slotId);
       edit(`已为${findDefinition(slotId).name}套用「${profile.name}」。`);
@@ -200,13 +211,14 @@ export function mountAvatarStudio(root, on, changed) {
   }
   for (const button of root.querySelectorAll("[data-studio-set]")) on(button, "click", () => {
     const group = studioCollections.find(({ id }) => id === button.dataset.studioSet);
-    for (const slot of slots) slot.asset = `${group.id}-${findDefinition(slot.id).role}`;
-    edit(`已使用「${group.name}」整套素材，保留各槽位的动效。`);
+    const assets = Object.values(studioAssets).filter(({ group: id }) => id === group.id);
+    for (const slot of slots) slot.asset = group.complete && slot.id !== "ring" ? null : assets.find((asset) => asset.role === findDefinition(slot.id).role)?.id || null;
+    edit(group.complete ? `已使用「${group.name}」完整框，清空外加装饰并保留槽位动效。` : `已使用「${group.name}」整套素材，保留各槽位的动效。`);
   });
   for (const button of root.querySelectorAll("[data-studio-preset]")) {
     const id = button.dataset.studioPreset;
     drag(button, profileType, id);
-    on(button, "click", () => applyProfile(id, selected));
+    on(button, "click", () => applyProfile(id, findProfile(id).finish ? "ring" : selected));
   }
   for (const button of root.querySelectorAll("[data-studio-apply]")) on(button, "click", () => applyProfile(button.dataset.studioApply));
   on($("Filter"), "change", (event) => {
