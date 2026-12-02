@@ -584,6 +584,21 @@ kbd { padding: 1px 4px; border: 1px solid #d9dde7; border-radius: 4px; color: #a
 .avatar-studio-profile-main strong { font-size: 12px; }
 .avatar-studio-profile-main span { color: #5e6981; font-size: 10px; }
 .avatar-studio-profile .btn { flex-shrink: 0; }
+.avatar-plaque-check, .avatar-plaque-properties label { display: inline-flex; align-items: center; gap: 6px; color: #4d5870; font-size: 11px; font-weight: 600; }
+.avatar-plaque-check input, .avatar-plaque input[type="range"] { accent-color: var(--primary); }
+.avatar-plaque-text { display: grid; grid-template-columns: 1fr auto; gap: 5px; color: #4d5870; font-size: 11px; font-weight: 600; }
+.avatar-plaque-text input { grid-column: 1 / -1; min-width: 0; height: 34px; padding: 4px 8px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 7px; }
+.avatar-plaque-text span { color: #69758d; font-variant-numeric: tabular-nums; }
+.avatar-plaque-fills { margin: 8px 0; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.avatar-plaque-fills legend { padding: 0 4px; color: #4d5870; font-size: 11px; font-weight: 600; }
+.avatar-plaque-fills > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.avatar-plaque-fills button { display: grid; min-width: 0; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: #fff; font-size: 11px; font-weight: 600; }
+.avatar-plaque-fills button[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); }
+.avatar-plaque-fills button span { display: grid; place-items: center; height: 27px; overflow: hidden; border-radius: 4px; background: #2d183d; color: #fbe9b6; }
+.avatar-plaque-fills img { width: 100%; height: 27px; object-fit: cover; }
+.avatar-plaque-properties { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.avatar-plaque-properties input[type="color"] { width: 30px; height: 24px; border: 1px solid var(--line); border-radius: 5px; padding: 2px; background: #fff; }
+.avatar-plaque-position .avatar-studio-range { grid-column: auto; }
 #avatarProgress { width: 100%; margin-top: 10px; }
 @media (max-width: 900px) {
   .avatar-editor { grid-template-columns: 1fr; gap: 20px; padding: 16px; }

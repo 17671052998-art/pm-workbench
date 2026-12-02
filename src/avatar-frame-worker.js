@@ -5,6 +5,9 @@ import { packAnimatedWebP } from "./avatar-webp.js";
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
 import { createStudioRenderer, hasStudioMotion, studioDurations, studioLayerOrder, validStudioSlots } from "./avatar-studio-art.js";
+import { drawAvatarPlaque, readAvatarPlaque } from "./avatar-plaque-art.js";
+
+const canvasFor = (w, h) => new OffscreenCanvas(w, h);
 
 function readMaterial({ source, map, parts }) {
   const { width, height, data } = source;
@@ -17,7 +20,7 @@ function readMaterial({ source, map, parts }) {
     || new Set(parts.map(({ id }) => id)).size !== parts.length) throw new Error("素材零件数据有误，请重新导入。");
   const ids = new Set(parts.map(({ id }) => id));
   for (let p = 0; p < map.length; p++) if (data[p * 4 + 3] && !ids.has(map[p])) throw new Error("素材分区未对齐，请恢复自动分区后重试。");
-  return buildMaterialLayers(source, map, parts, (w, h) => new OffscreenCanvas(w, h));
+  return buildMaterialLayers(source, map, parts, canvasFor);
 }
 
 async function readStudio({ slots, assets }) {
@@ -30,7 +33,7 @@ async function readStudio({ slots, assets }) {
     if (Math.max(image.width, image.height) > 512) throw new Error("零件尺寸有误，请重新选择素材。");
     images.set(asset, image);
   }
-  const draw = createStudioRenderer((w, h) => new OffscreenCanvas(w, h));
+  const draw = createStudioRenderer(canvasFor);
   return (ctx, size, phase, only) => draw(ctx, size, slots, images, phase, only);
 }
 
@@ -47,15 +50,18 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
     const ctx = canvas.getContext("2d");
     const scene = material ? readMaterial(material) : null;
     const drawStudio = studio ? await readStudio(studio) : null;
+    const plaque = readAvatarPlaque(studio?.plaque, canvasFor);
     const animated = drawStudio ? hasStudioMotion(studio.slots) : scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
     const frames = animated ? Math.round(duration * avatarFPS) : 1;
-    const render = (phase, only = null) => {
-      if (drawStudio) drawStudio(ctx, size, phase, only);
-      else if (scene) drawMaterial(ctx, size, scene, material.parts, phase, only, only === null);
+    const render = (phase, only = null, includePlaque = true) => {
+      if (drawStudio) {
+        drawStudio(ctx, size, phase, only);
+        if (plaque && includePlaque && (only === null || only === "plaque")) drawAvatarPlaque(ctx, size, plaque);
+      } else if (scene) drawMaterial(ctx, size, scene, material.parts, phase, only, only === null);
       else drawAvatarFrame(ctx, size, settings, phase);
     };
-    const png = async (phase, only = null) => {
-      render(phase, only);
+    const png = async (phase, only = null, includePlaque = true) => {
+      render(phase, only, includePlaque);
       return new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
     };
     const progress = (i, total) => self.postMessage({ progress: Math.round((i + 1) / total * 95) });
@@ -75,6 +81,7 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
     } else if (format === "zip") {
       const files = {};
       const layers = studio ? studioLayerOrder.filter(({ id }) => studio.slots.some((slot) => slot.id === id && slot.asset)) : scene.layers;
+      if (plaque) layers.push({ id: "plaque", name: "底部文字牌" });
       for (const [index, layer] of layers.entries()) {
         files[`${index + 1}-${layer.name.replace(/[\\/:*?"<>|]/g, "-")}.png`] = await png(0, layer.id);
         progress(index, layers.length);
@@ -85,9 +92,13 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
       const visible = { alpha: 1, layout: { x: 0, y: 0, width: size, height: size }, transform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 } };
       for (let i = 0; i < frames; i++) {
         const key = "frame_" + i;
-        movie.images[key] = await png(i / frames);
+        movie.images[key] = await png(i / frames, null, !plaque);
         movie.sprites.push({ imageKey: key, frames: Array.from({ length: frames }, (_, j) => j === i ? visible : { alpha: 0 }) });
         if (i % 4 === 0 || i === frames - 1) progress(i, frames);
+      }
+      if (plaque) {
+        movie.images.plaque = await png(0, "plaque");
+        movie.sprites.push({ imageKey: "plaque", frames: Array(frames).fill(visible) });
       }
       bytes = deflate(MovieEntity.encode(MovieEntity.create(movie)).finish());
     }

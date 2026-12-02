@@ -187,6 +187,7 @@ module.exports = async function testAvatarStudio(page) {
   const files = unzipSync(await fs.readFile(await zip.path()));
   assert.deepEqual(Object.keys(files), ["1-左侧饰.png", "2-右侧饰.png", "3-主环.png", "4-皇冠.png", "5-底部宝石.png"]);
   assert.ok(Object.values(files).every((bytes) => Buffer.from(bytes).readUInt32BE(16) === 160));
+  await require("./avatar-plaque.cjs")(page);
   await $("avatarBack").click();
   await page.emulateMedia({ reducedMotion: null });
   console.log("PASS: avatar studio artwork drag-and-drop, per-slot template and custom motion, full profile, placements, animated WebP and SVGA, and separate PNG layers.");

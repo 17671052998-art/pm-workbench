@@ -1,9 +1,11 @@
 import { applyStudioProfile, createStudioRenderer, createStudioSlots, hasStudioMotion, studioAssets, studioCollections, studioDefaultDuration, studioDurations, studioEffectsFor, studioLimits, studioMotionsFor, studioProfiles, studioSlotPreset, studioSlots } from "./avatar-studio-art.js";
+import { plaqueAssets } from "./avatar-plaque-art.js";
+import { mountAvatarPlaque, renderAvatarPlaque } from "./avatar-plaque-tool.js";
 
 const libraryURL = new URL("./avatar-library/", document.currentScript.src);
 const assetType = "application/x-orbit-avatar-asset";
 const profileType = "application/x-orbit-avatar-motion";
-const tabs = [["attributes", "属性"], ["library", "素材库"], ["motion", "动效模板"]];
+const tabs = [["attributes", "属性"], ["library", "素材库"], ["motion", "动效模板"], ["plaque", "文字牌"]];
 const geometry = [["x", "水平位置", "%"], ["y", "垂直位置", "%"], ["scale", "零件大小", "%"], ["angle", "旋转角度", "°"]];
 const channels = [["motion", "", "运动", "旋转、缩放、位移或羽尖弯动"], ["effect", "Fx", "光效", "流光、反光或宝石闪耀"]];
 
@@ -62,6 +64,7 @@ export function renderAvatarStudio() {
       ${renderStudioProfiles(true)}
       <details class="avatar-studio-placement"><summary>组合模板：羽尖柔摆、呼吸、反光等</summary>${renderStudioProfiles(false)}</details>
     </div>
+    ${renderAvatarPlaque()}
     <div class="avatar-studio-footer"><label>一轮时长 <select id="avatarStudioDuration">${studioDurations.map((seconds) => `<option value="${seconds}" ${seconds === studioDefaultDuration ? "selected" : ""}>${seconds} 秒</option>`).join("")}</select></label><button type="button" id="avatarStudioRetry" class="avatar-reset" hidden>重试加载素材</button></div>
     <p id="avatarStudioNotice" class="tool-status" role="status" hidden></p>
   </section>`;
@@ -78,6 +81,8 @@ export function mountAvatarStudio(root, on, changed) {
   const tabsUI = [...root.querySelectorAll("[data-studio-tab]")];
   const slots = createStudioSlots();
   const images = new Map(), blobs = new Map();
+  const imageIds = [...Object.keys(studioAssets), ...plaqueAssets];
+  const plaque = mountAvatarPlaque(root, on, images, libraryURL, changed);
   const render = createStudioRenderer((w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }));
   let selected = "ring", active = false, started = false, loading = null;
 
@@ -138,6 +143,7 @@ export function mountAvatarStudio(root, on, changed) {
   }
 
   function switchTab(id) {
+    if (id === "plaque") plaque.open();
     for (const tab of tabsUI) {
       const current = tab.dataset.studioTab;
       tab.setAttribute("aria-pressed", String(current === id));
@@ -276,10 +282,10 @@ export function mountAvatarStudio(root, on, changed) {
   on($("Duration"), "change", changed);
 
   async function load() {
-    if (loading || images.size === assetUI.length) return;
+    if (loading || images.size === imageIds.length) return;
     $("Retry").hidden = true;
     notice("正在加载透明零件…");
-    loading = Promise.allSettled(Object.keys(studioAssets).filter((id) => !images.has(id)).map(async (id) => {
+    loading = Promise.allSettled(imageIds.filter((id) => !images.has(id)).map(async (id) => {
       const response = await fetch(imageURL(id));
       if (!response.ok) throw new Error("素材未加载");
       const blob = await response.blob();
@@ -289,9 +295,10 @@ export function mountAvatarStudio(root, on, changed) {
     }));
     await loading;
     loading = null;
-    const incomplete = images.size !== assetUI.length;
+    const incomplete = images.size !== imageIds.length;
     $("Retry").hidden = !incomplete;
     notice(incomplete ? "部分素材未加载。可以重试，或替换未加载的零件。" : "", incomplete);
+    plaque.refresh();
     changed();
   }
   on($("Retry"), "click", load);
@@ -310,8 +317,8 @@ export function mountAvatarStudio(root, on, changed) {
     },
     moving: () => hasStudioMotion(slots),
     duration: () => Number($("Duration").value),
-    ready: () => slots.some(({ asset }) => asset) && slots.every(({ asset }) => !asset || images.has(asset)),
-    paint: (ctx, size, phase) => render(ctx, size, slots, images, phase),
-    payload: () => ({ slots, assets: Object.fromEntries([...new Set(slots.map(({ asset }) => asset).filter(Boolean))].map((id) => [id, blobs.get(id)])) }),
+    ready: () => slots.some(({ asset }) => asset) && slots.every(({ asset }) => !asset || images.has(asset)) && plaque.ready(),
+    paint(ctx, size, phase) { render(ctx, size, slots, images, phase); plaque.paint(ctx, size); },
+    payload: () => ({ slots, plaque: plaque.payload(), assets: Object.fromEntries([...new Set(slots.map(({ asset }) => asset).filter(Boolean))].map((id) => [id, blobs.get(id)])) }),
   };
 }
