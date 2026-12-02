@@ -1,5 +1,5 @@
 import { avatarDurations } from "./avatar-frame-art.js";
-import { contourMotions, drawContourMotion, drawSpecularGlint } from "./avatar-contour-motion.js";
+import { contourMotions, drawContourMotion, drawSpecularGlint, drawSurfaceSweep } from "./avatar-contour-motion.js";
 import { makeFeatherFlex } from "./avatar-feather-flex.js";
 
 export const studioDefaultDuration = 4;
@@ -32,7 +32,7 @@ const partMotions = [
   ["swing", "小幅摇摆"], ["shake", "左右轻移"], ["bounce", "弹跳回落"],
 ];
 const sideMotions = [partMotions[0], ["flutter", "羽尖柔摆"], ...partMotions.slice(1)];
-const partEffects = [["none", "无光效"], ["sweep", "流动反光"], ["shimmer", "宝石闪耀"], ["aurora", "幻彩反光"]];
+const partEffects = [["none", "无光效"], ["sweep", "连续扫光"], ["shimmer", "宝石闪耀"], ["aurora", "幻彩反光"]];
 const ringEffects = [partEffects[0], ...contourMotions, ...partEffects.slice(1)];
 const isContour = (type) => contourMotions.some(([id]) => id === type);
 export const studioMotionsFor = (slotId) => slotId === "left" || slotId === "right" ? sideMotions : partMotions;
@@ -44,8 +44,8 @@ function finishProfile(id, type, strength, detail) {
 }
 
 export const studioProfiles = [
-  finishProfile("gold-duet", "duet", 86, "两束金光沿主环两侧流动，在底部汇合。只加光效。"),
-  finishProfile("ring-comet", "comet", 78, "一束亮点带着细光尾绕框一周。只加光效。"),
+  finishProfile("gold-duet", "duet", 86, "两道柔边光带沿主环两侧匀速扫过。只加光效。"),
+  finishProfile("ring-comet", "comet", 78, "一道连续光带平滑绕框，不加闪点。只加光效。"),
   finishProfile("jewel-glints", "jewels", 86, "四处宝石依次闪出高光。只加光效。"),
   { id: "coronation", name: "加冕流光", detail: "主环流光 · 羽尖柔摆 · 皇冠轻晃 · 底部点亮", actions: {
     ring: { effect: ["duet", 76, 1] }, left: { motion: ["flutter", 70, 1] }, right: { motion: ["flutter", 70, 1] },
@@ -187,21 +187,21 @@ export function createStudioRenderer(makeCanvas) {
     const tau = Math.PI * 2;
     const span = Math.min(innerW, innerH);
     const cool = slot.asset.startsWith("aurora-");
-    if (slot.effect.type === "shimmer") {
+    const palette = cool ? ["239,253,255", "139,214,255"] : ["255,251,228", "255,186,62"];
+    if (slot.effect.type === "sweep") {
+      drawSurfaceSweep(light, w, h, { turn, intensity }, palette);
+    } else if (slot.effect.type === "shimmer") {
       const anchor = studioAssets[slot.asset].featherRoot || (slot.asset === "sapphire-side" ? [.27, .61] : [.50, .50]);
       const pulse = ((1 - Math.cos(turn * tau)) / 2) ** 7;
-      drawSpecularGlint(light, mx + anchor[0] * innerW, my + anchor[1] * innerH, span * .19, pulse * intensity,
-        cool ? ["239,253,255", "139,214,255"] : ["255,251,228", "255,186,62"]);
+      drawSpecularGlint(light, mx + anchor[0] * innerW, my + anchor[1] * innerH, span * .19, pulse * intensity, palette);
     } else {
-      const tinted = slot.effect.type === "aurora";
-      const hue = tinted ? (cool ? 200 : 280) + 64 * Math.sin(turn * tau) : cool ? 201 : 42;
-      const x = mx + innerW * (tinted ? .5 + .37 * Math.cos(turn * tau) : -.12 + 1.24 * turn);
-      const y = my + innerH * (.48 + (tinted ? .36 : .22) * Math.sin(turn * tau));
-      const radius = span * (tinted ? .46 : .32);
-      const envelope = tinted ? .52 : .73 * Math.min(1, 9 * turn, 9 * (1 - turn));
+      const hue = (cool ? 200 : 280) + 64 * Math.sin(turn * tau);
+      const x = mx + innerW * (.5 + .37 * Math.cos(turn * tau));
+      const y = my + innerH * (.48 + .36 * Math.sin(turn * tau));
+      const radius = span * .46;
       const sheen = light.createRadialGradient(x, y, 0, x, y, radius);
-      sheen.addColorStop(0, `hsla(${hue},98%,${tinted ? 82 : 95}%,${intensity * envelope})`);
-      sheen.addColorStop(.35, `hsla(${hue},96%,76%,${intensity * envelope * .72})`);
+      sheen.addColorStop(0, `hsla(${hue},98%,82%,${intensity * .52})`);
+      sheen.addColorStop(.35, `hsla(${hue},96%,76%,${intensity * .3744})`);
       sheen.addColorStop(1, `hsla(${hue},96%,68%,0)`);
       light.fillStyle = sheen;
       light.beginPath();

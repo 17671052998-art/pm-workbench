@@ -1,3 +1,5 @@
+import { drawOrbitSweep } from "./avatar-contour-motion.js";
+
 export const avatarPresets = [
   { id: "orbit", name: "星轨", colors: ["#7569ff", "#73edff"], motion: "orbit", width: 6 },
   { id: "crown", name: "鎏金王冠", colors: ["#c67426", "#ffe7a3"], motion: "shine", width: 7 },
@@ -138,15 +140,10 @@ export function drawAvatarFrame(ctx, size, settings, phase = 0) {
     ctx.fill();
   }
   if (motion === "orbit" || motion === "shine") {
-    const head = angle - 2.2;
-    const length = motion === "orbit" ? 1.45 : .62;
-    for (let i = 0; i < 16; i++) {
-      ctx.globalAlpha = (i + 1) / 19;
-      const start = head - length * (1 - i / 16);
-      arc(ctx, radius, start, start + length / 16, width * .55, "#fff");
-    }
-    ctx.globalAlpha = 1;
-    if (motion === "orbit") star(ctx, ...around(head, radius + 1), 3.3, "#fff");
+    ctx.save();
+    ctx.translate(50, 50);
+    drawOrbitSweep(ctx, radius, radius, { turn: phase, intensity: .88 }, ["255,252,237", "255,234,178"], motion === "orbit" ? 1.65 : 1.1);
+    ctx.restore();
   }
   ctx.restore();
 }

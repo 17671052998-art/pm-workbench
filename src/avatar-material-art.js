@@ -1,4 +1,5 @@
 import { makePinnedPart, paintPinnedPart } from "./avatar-part-warp.js";
+import { drawSurfaceSweep } from "./avatar-contour-motion.js";
 
 export const motionGroups = [
   { label: "晃动与形变", options: [
@@ -6,7 +7,7 @@ export const motionGroups = [
     ["flutter", "羽翼颤动"], ["float", "上下浮动"], ["bounce", "俏皮弹跳"], ["pop", "弹性缩放"],
   ] },
   { label: "光效与静止", options: [
-    ["sweep", "流光扫过"], ["breathe", "呼吸明暗"], ["twinkle", "星芒闪烁"],
+    ["sweep", "连续扫光"], ["breathe", "呼吸明暗"], ["twinkle", "星芒闪烁"],
     ["aurora", "彩光渐变"], ["still", "保持静止"],
   ] },
 ];
@@ -230,14 +231,7 @@ function lightLayer(layer, mode, phase, strength) {
   ctx.globalCompositeOperation = "source-atop";
   const angle = motionAngle * phase;
   if (mode === "sweep") {
-    const x = (phase * 1.8 - .4) * w;
-    const spread = Math.max(1, .28 * w);
-    const gradient = ctx.createLinearGradient(x - spread, 0, x + spread, h * .20);
-    gradient.addColorStop(0, "#fff0");
-    gradient.addColorStop(.5, "rgba(255,251,222," + strength * .82 + ")");
-    gradient.addColorStop(1, "#fff0");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, w, h);
+    drawSurfaceSweep(ctx, w, h, { turn: phase, intensity: strength }, ["255,251,229", "255,208,123"]);
   } else if (mode === "breathe") {
     const op = Math.cos(angle);
     ctx.fillStyle = op < 0 ? "#121832" : "#fff6d3";

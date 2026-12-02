@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { makeFeatherFlex } from "../src/avatar-feather-flex.js";
+import { drawContourMotion, drawSurfaceSweep } from "../src/avatar-contour-motion.js";
 import { createStudioRenderer, createStudioSlots, hasStudioMotion, studioAssets, validStudioSlots } from "../src/avatar-studio-art.js";
 
 for (const id of ["ruby-wing", "aurora-wing"]) {
@@ -62,3 +63,33 @@ assert.equal(hasStudioMotion(slots), false, "the shell does not pretend to flap"
 slots[1].effect.type = "shimmer";
 assert.equal(hasStudioMotion(slots), true, "light alone is animated");
 console.log("PASS: each feather keeps its attachment pixels fixed, tips flex, rear art is occluded by the ring and kept outside the opening, and motion and light count independently.");
+
+function sweepPeaks(frames, name) {
+  return frames.map((values) => {
+    const max = Math.max(...values), peak = values.indexOf(max);
+    assert.ok(max > 105 && peak > 0 && peak < values.length - 1, `${name}: ${max} at ${peak}`);
+    assert.ok(values.every((alpha, index) => index === 0 || (index <= peak ? alpha >= values[index - 1] - 3 : alpha <= values[index - 1] + 3)), `${name}: expected one smooth pass, got ${values}`);
+    return peak;
+  });
+}
+const palette = ["255,251,228", "255,186,62"];
+const surfaceSweep = [[], [], []];
+const ringSweep = [[], [], []];
+for (let i = 0; i <= 80; i++) {
+  const time = { turn: i / 80, intensity: .9 };
+  scene.clearRect(0, 0, 200, 200);
+  drawSurfaceSweep(scene, 200, 200, time, palette);
+  [40, 100, 160].forEach((x, j) => surfaceSweep[j].push(pixel(x, 100)[3]));
+  scene.clearRect(0, 0, 200, 200);
+  scene.save();
+  scene.translate(100, 100);
+  drawContourMotion(scene, 200, 200, "duet", time, "sapphire-ring");
+  scene.restore();
+  [.48, Math.PI / 2, 2.68].forEach((angle, j) => ringSweep[j].push(pixel(Math.floor(100 + 77.8 * Math.sin(angle)), Math.floor(100 - 77.8 * Math.cos(angle)))[3]));
+  assert.equal(pixel(100, 100)[3], 0, "along-rim sweep never lights the opening");
+}
+for (const [frames, name] of [[surfaceSweep, "diagonal sweep"], [ringSweep, "bezel sweep"]]) {
+  const [leading, middle, trailing] = sweepPeaks(frames, name);
+  assert.ok(leading < middle && middle < trailing, `${name}: the bright band must advance in order`);
+}
+console.log("PASS: surface and bezel sweeps pass three points in order with one continuous rise and fall at each point, preserving the center opening.");
