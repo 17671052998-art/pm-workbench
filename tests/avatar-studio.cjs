@@ -35,7 +35,7 @@ module.exports = async function testAvatarStudio(page) {
   const starting = await preview();
 
   await field("ShowLibrary").click();
-  assert.equal(await page.locator("[data-studio-asset]:visible").count(), 13);
+  assert.equal(await page.locator("[data-studio-asset]:visible").count(), 22);
   const gem = page.locator('[data-studio-asset="ruby-gem"]');
   await gem.click();
   const firstGem = await selected();
@@ -120,6 +120,7 @@ module.exports = async function testAvatarStudio(page) {
   await $("avatarModeStudio").click();
   assert.equal(await field("FxType").inputValue(), "duet");
 
+  await require("./avatar-decoration.cjs")(page);
   await require("./avatar-plaque.cjs")(page);
   await $("avatarBack").click();
   await page.emulateMedia({ reducedMotion: null });

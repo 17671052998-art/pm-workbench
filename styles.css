@@ -550,6 +550,7 @@ kbd { padding: 1px 4px; border: 1px solid #d9dde7; border-radius: 4px; color: #a
 .avatar-layer-pick small { margin-top: 2px; color: #606a84; font-size: 10px; }
 .avatar-layer-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 5px; color: #e8d5ff; background: #302443; }
 .avatar-layer-icon img { width: 92%; height: 90%; object-fit: contain; }
+.avatar-layer-icon canvas { width: 100%; height: 100%; }
 .avatar-layer-eye { display: grid; place-items: center; border: 0; border-radius: 6px; color: #667089; background: transparent; }
 .avatar-layer-eye:hover, .avatar-layer-pick:hover { color: var(--primary-dark); }
 .avatar-layer-eye svg { width: 16px; height: 16px; }
@@ -594,7 +595,16 @@ kbd { padding: 1px 4px; border: 1px solid #d9dde7; border-radius: 4px; color: #a
 .avatar-studio-asset:hover { border-color: var(--primary); }
 .avatar-studio-asset > span { position: relative; display: block; height: clamp(40px, 5vw, 70px); overflow: hidden; border-radius: 5px; background: radial-gradient(ellipse, #474155, #2b233c); border-bottom: 1px solid var(--collection-accent); }
 .avatar-studio-asset img { position: absolute; inset: 5% 4%; width: 92%; height: 90%; object-fit: contain; }
+.avatar-studio-asset canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .avatar-studio-asset strong { font-size: 11px; }
+.avatar-decoration-family h5 { margin: 7px 0 4px; color: #505b75; font-size: 11px; }
+.avatar-decoration-family .avatar-studio-assets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.avatar-decoration-channels { background: #f6f5ff; }
+.avatar-decoration-options { display: flex; flex-wrap: wrap; gap: 5px 9px; align-items: center; margin-bottom: 7px; }
+.avatar-decoration-options label { display: flex; align-items: center; gap: 4px; color: #4d5870; font-size: 11px; font-weight: 600; }
+.avatar-decoration-options input[type="color"] { width: 30px; height: 24px; padding: 2px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+.avatar-decoration-options input[type="checkbox"] { accent-color: var(--primary); }
+.avatar-decoration-options select { width: auto; height: 27px; }
 .avatar-studio-profiles { display: grid; gap: 6px; }
 .avatar-studio-placement > .avatar-studio-profiles { margin-top: 8px; }
 [data-studio-collection="sapphire"] .avatar-studio-assets { grid-template-columns: repeat(2, minmax(0, 1fr)); }

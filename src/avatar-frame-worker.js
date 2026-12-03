@@ -4,7 +4,7 @@ import { MovieEntity } from "./svga-schema.js";
 import { packAnimatedWebP } from "./avatar-webp.js";
 import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
-import { createStudioRenderer, hasStudioMotion, studioDurations, studioImageKey, studioLayerAnimated, studioTextAsset, validStudioLayers, visibleStudioLayer } from "./avatar-studio-art.js";
+import { createStudioRenderer, hasStudioMotion, studioDecorationFor, studioDurations, studioImageKey, studioLayerAnimated, studioTextAsset, validStudioLayers, visibleStudioLayer } from "./avatar-studio-art.js";
 import { readLetteringRaster } from "./avatar-plaque-art.js";
 
 const canvasFor = (w, h) => new OffscreenCanvas(w, h);
@@ -28,6 +28,7 @@ async function readStudio({ layers, assets, glyphs }) {
   const visible = layers.filter(visibleStudioLayer);
   const images = new Map();
   for (const layer of visible) {
+    if (studioDecorationFor(layer)) continue;
     const key = studioImageKey(layer);
     if (images.has(key)) continue;
     if (layer.asset === studioTextAsset) {

@@ -2,6 +2,7 @@ import { avatarDurations } from "./avatar-frame-art.js";
 import { contourMotions, drawContourMotion, drawSpecularGlint, drawSurfaceSweep } from "./avatar-contour-motion.js";
 import { makeFeatherFlex } from "./avatar-feather-flex.js";
 import { defaultLettering, plaquePose, plaqueStyles } from "./avatar-plaque-art.js";
+import { decorationMoves, drawStudioDecoration, newDecoration, studioDecorationAssets, validDecoration } from "./avatar-decorations.js";
 
 export const studioDefaultDuration = 4;
 export const studioDurations = [...avatarDurations, studioDefaultDuration];
@@ -15,13 +16,15 @@ export const studioCollections = [
   { id: "ruby", name: "鎏金红宝", accent: "#e4ac6c", parts },
   { id: "aurora", name: "极光冰晶", accent: "#a6dfff", parts },
   { id: "insignia", name: "豪华底板", accent: "#d3a8f0" },
+  { id: "decorations", name: "特效装饰", accent: "#90b8ff" },
 ];
 
 export const studioAssets = Object.fromEntries([...studioCollections.flatMap((collection) => (collection.parts || []).map(([key, name, role = key]) => {
   const id = `${collection.id}-${key}`;
   const featherRoot = key === "wing" ? (collection.id === "ruby" ? [.84, .64] : [.84, .58]) : null;
   return [id, { id, role, name, group: collection.id, series: collection.name, cool: collection.id === "aurora", featherRoot }];
-})), ...plaqueStyles.map((style) => [style.id, { ...style, role: "plaque", group: "insignia", series: "豪华底板" }])]);
+})), ...plaqueStyles.map((style) => [style.id, { ...style, role: "plaque", group: "insignia", series: "豪华底板" }]),
+...studioDecorationAssets.map((item) => [item.id, item])]);
 
 export const studioAnchors = [
   { id: "ring", role: "ring", name: "主环", x: 50, y: 51, scale: 83, phase: 0 },
@@ -41,6 +44,7 @@ export function studioAsset(asset) {
 }
 
 export const studioImageKey = (layer) => Object.hasOwn(studioAssets, layer.asset) ? layer.asset : `layer:${layer.id}`;
+export const studioDecorationFor = (layer) => studioAsset(layer?.asset)?.decoration;
 
 function studioAnchor(asset, x) {
   const role = studioAsset(asset)?.role;
@@ -50,7 +54,8 @@ function studioAnchor(asset, x) {
 export function defaultLayerPose(layer) {
   const pose = studioAnchors.find(({ id }) => id === layer.anchor);
   if (pose) return { x: pose.x, y: pose.y, scale: pose.scale, angle: 0, mirror: Boolean(pose.mirror) };
-  return { ...(layer.asset === studioTextAsset || studioAsset(layer.asset)?.role === "plaque" ? plaquePose : defaultPose), mirror: false };
+  const spec = studioAsset(layer.asset);
+  return { ...(spec?.decoration?.pose || (layer.asset === studioTextAsset || spec?.role === "plaque" ? plaquePose : defaultPose)), mirror: false };
 }
 
 const partMotions = [
@@ -60,9 +65,10 @@ const partMotions = [
 const sideMotions = [partMotions[0], ["flutter", "羽尖柔摆"], ...partMotions.slice(1)];
 const partEffects = [["none", "无光效"], ["sweep", "连续扫光"], ["shimmer", "宝石闪耀"], ["aurora", "幻彩反光"]];
 const ringEffects = [partEffects[0], ...contourMotions, ...partEffects.slice(1)];
+const noExtraEffects = [partEffects[0]];
 const isContour = (type) => contourMotions.some(([id]) => id === type);
 export const studioMotionsFor = (layer) => studioAsset(layer.asset)?.featherRoot ? sideMotions : partMotions;
-export const studioEffectsFor = (layer) => studioAsset(layer.asset)?.role === "ring" ? ringEffects : partEffects;
+export const studioEffectsFor = (layer) => studioDecorationFor(layer) ? noExtraEffects : studioAsset(layer.asset)?.role === "ring" ? ringEffects : partEffects;
 
 function finishProfile(id, type, strength, detail) {
   const name = contourMotions.find(([key]) => key === type)[1];
@@ -122,6 +128,7 @@ export function createStudioLayer(id, asset, { anchor = studioAnchor(asset, 0), 
   if (x != null) layer.x = x;
   if (y != null) layer.y = y;
   if (asset === studioTextAsset) layer.lettering = { ...defaultLettering };
+  if (spec.decoration) layer.decoration = newDecoration(spec.decoration);
   return layer;
 }
 
@@ -133,6 +140,7 @@ export function createStudioLayers() {
 
 const activeMotion = (layer) => layer.motion.type !== "still" && layer.motion.strength > 0;
 const activeEffect = (layer) => layer.effect.type !== "none" && layer.effect.strength > 0;
+const activeDecoration = (layer) => !!studioDecorationFor(layer) && decorationMoves(layer.decoration);
 export const visibleStudioLayer = (layer) => !layer.hidden && layer.opacity > 0 && (layer.asset !== studioTextAsset || !!layer.lettering?.text.trim());
 
 export function studioForegroundRing(layers, layer) {
@@ -143,11 +151,11 @@ export function studioForegroundRing(layers, layer) {
 export function studioLayerAnimated(layers, layer) {
   if (!visibleStudioLayer(layer)) return false;
   const ring = studioForegroundRing(layers, layer);
-  return activeMotion(layer) || activeEffect(layer) || (ring !== null && activeMotion(ring));
+  return activeMotion(layer) || activeEffect(layer) || activeDecoration(layer) || (ring !== null && activeMotion(ring));
 }
 
 export function hasStudioMotion(layers) {
-  return layers.some((layer) => visibleStudioLayer(layer) && (activeMotion(layer) || activeEffect(layer)));
+  return layers.some((layer) => visibleStudioLayer(layer) && (activeMotion(layer) || activeEffect(layer) || activeDecoration(layer)));
 }
 
 export const studioLimits = { x: [0, 100], y: [0, 100], scale: [5, 130], angle: [-180, 180], opacity: [0, 100], strength: [0, 100], cycles: [1, 3] };
@@ -160,6 +168,7 @@ export function validStudioLayers(layers) {
     && (layer.anchor === null || studioAnchors.some(({ id, role }) => id === layer.anchor && role === studioAsset(layer.asset).role))
     && typeof layer.name === "string" && layer.name.length > 0 && layer.name.length < 90 && typeof layer.hidden === "boolean" && typeof layer.mirror === "boolean"
     && (layer.asset !== studioTextAsset || (typeof layer.lettering?.text === "string" && Array.from(layer.lettering.text).length <= 18))
+    && (!studioDecorationFor(layer) || validDecoration(layer.decoration))
     && ["x", "y", "scale", "angle", "opacity"].every((key) => valid(key, layer[key]))
     && channel(studioMotionsFor(layer), layer.motion) && channel(studioEffectsFor(layer), layer.effect))
     && new Set(layers.map(({ id }) => id)).size === layers.length && layers.some(visibleStudioLayer);
@@ -223,6 +232,7 @@ export function createStudioRenderer(makeCanvas) {
   const openings = new WeakMap(), feathers = new WeakMap(), hitMasks = new WeakMap();
   const detail = makeCanvas(1, 1);
   const light = detail.getContext("2d");
+  let decorationHit;
 
   function litArt(image, width, height, inset, slot, { turn, intensity }) {
     const w = Math.ceil(width), h = Math.ceil(height);
@@ -269,11 +279,12 @@ export function createStudioRenderer(makeCanvas) {
     const pieces = [];
     for (const layer of layers) {
       if (!visibleStudioLayer(layer)) continue;
-      const image = images.get(studioImageKey(layer));
-      if (!image) continue;
-      const scale = size * layer.scale / (100 * Math.max(image.width, image.height));
+      const decoration = studioDecorationFor(layer), image = images.get(studioImageKey(layer));
+      if (!decoration && !image) continue;
+      const unit = size * layer.scale / 100;
+      const scale = image ? unit / Math.max(image.width, image.height) : 0;
       const pose = studioPose(layer, phase, !animate);
-      pieces.push({ layer, image, width: image.width * scale, height: image.height * scale, pose,
+      pieces.push({ layer, image, decoration, time: animate ? phase : 0, width: image ? image.width * scale : unit, height: image ? image.height * scale : unit, pose,
         cx: size * (layer.x / 100 + pose.x), cy: size * (layer.y / 100 + pose.y), angle: layer.angle * Math.PI / 180 + pose.angle });
     }
     const plan = new Map(pieces.map((piece) => [piece.layer.id, piece]));
@@ -314,7 +325,8 @@ export function createStudioRenderer(makeCanvas) {
       }
       ctx.globalAlpha = layer.opacity / 100;
       position(ctx, piece);
-      ctx.drawImage(art, -width / 2 - mx, -height / 2 - my, width + mx * 2, height + my * 2);
+      if (piece.decoration) drawStudioDecoration(ctx, width, piece.decoration, layer.decoration, piece.time);
+      else ctx.drawImage(art, -width / 2 - mx, -height / 2 - my, width + mx * 2, height + my * 2);
       if (contour) drawContourMotion(ctx, width, height, layer.effect.type, glow, layer.asset);
       ctx.restore();
     }
@@ -342,6 +354,19 @@ export function createStudioRenderer(makeCanvas) {
       const piece = pieces[i];
       const [u, v] = relative(piece, x, y);
       if (u < -.5 || u >= .5 || v < -.5 || v >= .5 || (piece.mask && inOpening(piece.mask, x, y))) continue;
+      if (piece.decoration) {
+        const size = 80;
+        decorationHit ??= makeCanvas(size, size).getContext("2d", { willReadFrequently: true });
+        const ctx = decorationHit;
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        ctx.translate(size / 2, size / 2);
+        drawStudioDecoration(ctx, size, piece.decoration, piece.layer.decoration, piece.time);
+        ctx.restore();
+        const { data } = ctx.getImageData(Math.floor((u + .5) * size) - 2, Math.floor((v + .5) * size) - 2, 5, 5);
+        if (data.some((value, i) => i % 4 === 3 && value > 55)) return piece.layer;
+        continue;
+      }
       const { image } = piece;
       if (!hitMasks.has(image)) {
         const ratio = 128 / Math.max(image.width, image.height);

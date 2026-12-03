@@ -1,6 +1,8 @@
-import { applyStudioProfile, createStudioLayer, createStudioLayers, createStudioRenderer, defaultLayerPose, hasStudioMotion, studioAsset, studioAssets, studioCollections, studioDefaultDuration, studioDurations, studioEffectsFor, studioImageKey, studioImportAsset, studioKitOrder, studioLimits, studioMaxLayers, studioMotionsFor, studioProfiles, studioSlotPreset, studioTextAsset, visibleStudioLayer } from "./avatar-studio-art.js";
+import { applyStudioProfile, createStudioLayer, createStudioLayers, createStudioRenderer, defaultLayerPose, hasStudioMotion, studioAsset, studioAssets, studioCollections, studioDecorationFor, studioDefaultDuration, studioDurations, studioEffectsFor, studioImageKey, studioImportAsset, studioKitOrder, studioLimits, studioMaxLayers, studioMotionsFor, studioProfiles, studioSlotPreset, studioTextAsset, visibleStudioLayer } from "./avatar-studio-art.js";
 import { createLetteringRenderer, letteringTexture, plaqueTextures } from "./avatar-plaque-art.js";
 import { mountAvatarPlaque, renderAvatarPlaque } from "./avatar-plaque-tool.js";
+import { decorationMoves } from "./avatar-decorations.js";
+import { mountDecorationControls, paintDecorationThumb, renderDecorationControls, renderEffectAssets } from "./avatar-decoration-tool.js";
 
 const libraryURL = new URL("./avatar-library/", document.currentScript.src);
 const assetType = "application/x-orbit-avatar-asset";
@@ -32,6 +34,7 @@ export function renderAvatarStudio() {
         <button id="avatarStudioUp" type="button" aria-label="上移一层">↑ 上移</button><button id="avatarStudioDown" type="button" aria-label="下移一层">↓ 下移</button>
         <button id="avatarStudioDuplicate" type="button">复制</button><button id="avatarStudioRemove" type="button">删除</button>
         <button id="avatarStudioImport" type="button">导入图片</button>
+        <button id="avatarStudioShowDecorations" type="button">＋ 特效装饰</button>
         <input id="avatarStudioFile" type="file" class="tool-file-input" accept="image/png,image/webp,image/jpeg" tabindex="-1" aria-label="导入图层图片">
       </div>
       <ul id="avatarStudioLayers" class="avatar-layer-list" aria-label="头像框图层，由前到后"></ul>
@@ -45,7 +48,7 @@ export function renderAvatarStudio() {
       <div id="avatarStudioInspector">
         <div class="avatar-studio-selection"><strong id="avatarStudioSelected"></strong><span id="avatarStudioState" class="avatar-studio-state"></span></div>
         <div class="avatar-layer-meta"><label>图层名称 <input id="avatarStudioName" type="text" maxlength="40" autocomplete="off"></label><button id="avatarStudioEditText" class="avatar-reset" type="button" hidden>编辑文字和材质</button></div>
-        <div class="avatar-studio-channels">${channels.map(([, prefix, label]) => `<fieldset class="avatar-studio-channel">
+        <div class="avatar-studio-channels">${renderDecorationControls()}${channels.map(([, prefix, label]) => `<fieldset class="avatar-studio-channel" data-studio-channel="${prefix || "motion"}">
           <legend>${label}</legend>
           <div class="avatar-studio-fields">
             <label>${label}类型<select id="avatarStudio${prefix}Type"></select></label>
@@ -65,7 +68,7 @@ export function renderAvatarStudio() {
       <p class="tool-hint">点击素材添加新图层，或拖到画板上指定位置。可以重复添加同一素材。</p>
       ${studioCollections.map(({ id, name, accent, complete, parts }) => `<section class="avatar-studio-collection" data-studio-collection="${id}" style="--collection-accent:${accent}">
         <div class="avatar-studio-collection-head"><h4>${name}</h4>${parts ? `<button class="avatar-reset" data-studio-set="${id}" type="button">${complete ? "换成完整框" : "应用整套"}</button>` : ''}</div>
-        <div class="avatar-studio-assets">${Object.values(studioAssets).filter((asset) => asset.group === id).map((asset) => `<button class="avatar-studio-asset" data-studio-asset="${asset.id}" draggable="true" type="button" aria-label="添加${asset.series}${asset.name}"><span><img alt="" draggable="false"></span><strong>${asset.name}</strong></button>`).join("")}</div>
+        ${id === "decorations" ? renderEffectAssets() : `<div class="avatar-studio-assets">${Object.values(studioAssets).filter((asset) => asset.group === id).map((asset) => `<button class="avatar-studio-asset" data-studio-asset="${asset.id}" draggable="true" type="button" aria-label="添加${asset.series}${asset.name}"><span><img alt="" draggable="false"></span><strong>${asset.name}</strong></button>`).join("")}</div>`}
       </section>`).join("")}
     </div>
     <div id="avatarStudio-motion" class="avatar-studio-pane" hidden>
@@ -89,7 +92,7 @@ export function mountAvatarStudio(root, on, changed) {
   const geometry = [...root.querySelectorAll("[data-studio-geometry]")];
   const tabsUI = [...root.querySelectorAll("[data-studio-tab]")];
   const images = new Map(), blobs = new Map();
-  const imageIds = [...Object.keys(studioAssets), ...plaqueTextures];
+  const imageIds = [...Object.values(studioAssets).flatMap(({ id, decoration }) => decoration ? [] : [id]), ...plaqueTextures];
   const render = createStudioRenderer(makeCanvas), createText = createLetteringRenderer(makeCanvas);
   const layers = createStudioLayers();
   let selected = "ring", nextId = 0, active = false, loading, loadedThumbs = false, showOutline = false;
@@ -99,6 +102,7 @@ export function mountAvatarStudio(root, on, changed) {
   const findProfile = (id) => studioProfiles.find((profile) => profile.id === id);
   const presetName = (preset) => preset === "custom" ? "自定义" : findProfile(preset)?.name || "未套用模板";
   const imageURL = (id) => new URL(`${id}.webp`, libraryURL).href;
+  const syncDecoration = mountDecorationControls(root, on, find, studioDecorationFor, () => edit());
   const plaque = mountAvatarPlaque(root, on, libraryURL, {
     selectedLayer: find, selectStyle: choosePlaque, addText, canAlign: (layer) => Boolean(findPlate(layer)), align: alignText,
     changed(layer) { refreshText(layer); edit(); },
@@ -125,13 +129,13 @@ export function mountAvatarStudio(root, on, changed) {
   function syncRows() {
     for (const [id, row] of rows) if (!find(id)) { row.remove(); rows.delete(id); }
     for (let i = 0; i < layers.length; i++) {
-      const layer = layers[layers.length - 1 - i], id = layer.id, asset = studioAsset(layer.asset);
+      const layer = layers[layers.length - 1 - i], id = layer.id, decoration = studioDecorationFor(layer);
       let row = rows.get(id);
       if (!row) {
         row = document.createElement("li");
         row.className = "avatar-layer-row";
         row.dataset.studioLayer = id;
-        row.innerHTML = `<span class="avatar-layer-grip" draggable="true" aria-hidden="true">⠿</span><button class="avatar-layer-pick" data-layer-action="select" type="button" aria-pressed="false"><span class="avatar-layer-icon" aria-hidden="true"><img alt="" hidden><b></b></span><span><strong></strong><small></small></span></button><button class="avatar-layer-eye" data-layer-action="visibility" type="button"></button>`;
+        row.innerHTML = `<span class="avatar-layer-grip" draggable="true" aria-hidden="true">⠿</span><button class="avatar-layer-pick" data-layer-action="select" type="button" aria-pressed="false"><span class="avatar-layer-icon" aria-hidden="true"><img alt="" hidden><canvas width="60" height="60" hidden></canvas><b></b></span><span><strong></strong><small></small></span></button><button class="avatar-layer-eye" data-layer-action="visibility" type="button"></button>`;
         rows.set(id, row);
       }
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
@@ -139,11 +143,16 @@ export function mountAvatarStudio(root, on, changed) {
       row.dataset.hidden = String(layer.hidden);
       row.querySelector(".avatar-layer-pick").setAttribute("aria-pressed", String(id === selected));
       row.querySelector("strong").textContent = layer.name;
-      row.querySelector("small").textContent = layer.hidden ? "已隐藏" : layer.lettering ? (layer.lettering.text.trim() || "空文字") : presetName(studioSlotPreset(layer));
-      const icon = row.querySelector("img"), custom = !Object.hasOwn(studioAssets, layer.asset);
+      row.querySelector("small").textContent = layer.hidden ? "已隐藏" : layer.lettering ? (layer.lettering.text.trim() || "空文字")
+        : decoration ? `${decoration.label} · ${decorationMoves(layer.decoration) ? "循环" : "静态"}` : presetName(studioSlotPreset(layer));
+      const icon = row.querySelector("img"), custom = !!decoration || !Object.hasOwn(studioAssets, layer.asset);
       icon.hidden = custom || !loadedThumbs;
       if (!icon.hidden && icon.src !== imageURL(layer.asset)) icon.src = imageURL(layer.asset);
-      row.querySelector(".avatar-layer-icon b").textContent = icon.hidden ? (layer.lettering ? "T" : "图") : "";
+      const tile = row.querySelector("canvas");
+      tile.hidden = !decoration;
+      if (decoration) paintDecorationThumb(tile, decoration, layer.decoration);
+      row.querySelector(".avatar-layer-icon b").hidden = !tile.hidden || !icon.hidden;
+      row.querySelector(".avatar-layer-icon b").textContent = layer.lettering ? "T" : "图";
       const toggle = row.querySelector(".avatar-layer-eye");
       toggle.setAttribute("aria-label", `${layer.hidden ? "显示" : "隐藏"}${layer.name}`);
       if (toggle.dataset.hidden !== String(layer.hidden)) {
@@ -188,11 +197,14 @@ export function mountAvatarStudio(root, on, changed) {
       card.dataset.active = String(targets.length > 0 && targets.every((item) => (profile.finish ? item.effect.preset : studioSlotPreset(item)) === profile.id));
     }
     if (!layer) return;
+    const decoration = studioDecorationFor(layer);
+    syncDecoration(layer);
+    root.querySelector('[data-studio-channel="Fx"]').hidden = Boolean(decoration);
     $("Name").value = layer.name;
     $("Selected").textContent = layer.name;
     $("EditText").hidden = !layer.lettering;
     const preset = studioSlotPreset(layer);
-    $("State").textContent = presetName(preset);
+    $("State").textContent = decoration ? "特效图层" : presetName(preset);
     $("State").dataset.custom = String(preset === "custom");
     const select = $("Type"), source = `${layer.asset}/${layer.anchor}`;
     if (select.dataset.source !== source) {
@@ -210,6 +222,7 @@ export function mountAvatarStudio(root, on, changed) {
       $(`${prefix}Cycles`).disabled = $(`${prefix}Strength`).disabled = ["still", "none"].includes(state.type);
     }
     $("Quick").disabled = $("Quick").options.length === 1;
+    $("Quick").closest(".avatar-studio-actions").hidden = Boolean(decoration);
     $("Quick").value = [...$("Quick").options].some(({ value }) => value === preset) ? preset : "";
     syncGeometry(layer);
   }
@@ -519,6 +532,11 @@ export function mountAvatarStudio(root, on, changed) {
 
   for (const button of tabsUI) on(button, "click", () => switchTab(button.dataset.studioTab));
   on($("ShowLibrary"), "click", () => switchTab("library", true));
+  on($("ShowDecorations"), "click", () => {
+    $("Filter").value = "decorations";
+    filterLibrary("decorations");
+    switchTab("library", true);
+  });
   on($("ShowMotion"), "click", () => switchTab("motion", true));
   on($("EditText"), "click", () => switchTab("plaque", true));
   on($("Up"), "click", () => shiftLayer(1));
@@ -545,9 +563,10 @@ export function mountAvatarStudio(root, on, changed) {
     on(button, "click", () => applyProfile(id));
   }
   for (const button of root.querySelectorAll("[data-studio-apply]")) on(button, "click", () => applyProfile(button.dataset.studioApply, null, true));
-  on($("Filter"), "change", ({ target }) => {
-    for (const group of root.querySelectorAll("[data-studio-collection]")) group.hidden = !["all", group.dataset.studioCollection].includes(target.value);
-  });
+  function filterLibrary(value) {
+    for (const group of root.querySelectorAll("[data-studio-collection]")) group.hidden = !["all", group.dataset.studioCollection].includes(value);
+  }
+  on($("Filter"), "change", ({ target }) => filterLibrary(target.value));
   on($("Quick"), "change", ({ target }) => applyProfile(target.value, find()));
   for (const [channel, prefix] of channels) for (const [id, key, event] of [["Type", "type", "change"], ["Cycles", "cycles", "change"], ["Strength", "strength", "input"]]) {
     on($(`${prefix}${id}`), event, ({ target }) => {
@@ -598,7 +617,11 @@ export function mountAvatarStudio(root, on, changed) {
       canvas.dataset.layerEditor = "true";
       canvas.setAttribute("aria-label", "头像框画板，可点选并拖动图层");
       canvas.tabIndex = 0;
-      if (!loadedThumbs) for (const button of assetUI) button.querySelector("img").src = imageURL(button.dataset.studioAsset);
+      if (!loadedThumbs) for (const button of assetUI) {
+        const asset = studioAssets[button.dataset.studioAsset];
+        if (asset.decoration) paintDecorationThumb(button.querySelector("canvas"), asset.decoration);
+        else button.querySelector("img").src = imageURL(asset.id);
+      }
       loadedThumbs = true;
       sync();
       load();
@@ -619,6 +642,7 @@ export function mountAvatarStudio(root, on, changed) {
     ready() {
       const visible = layers.filter(visibleStudioLayer);
       return visible.length > 0 && visible.every((layer) => {
+        if (studioDecorationFor(layer)) return true;
         const texture = layer.lettering && letteringTexture(layer.lettering);
         return images.has(studioImageKey(layer)) && (!texture || images.has(texture));
       });
@@ -631,6 +655,7 @@ export function mountAvatarStudio(root, on, changed) {
       const visible = layers.filter(visibleStudioLayer);
       const assets = {}, glyphs = {};
       for (const layer of visible) {
+        if (studioDecorationFor(layer)) continue;
         const key = studioImageKey(layer);
         if (layer.lettering) {
           const canvas = images.get(key);
