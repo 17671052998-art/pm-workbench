@@ -98,9 +98,9 @@ module.exports = async function testAvatarMaterial(page) {
     const images = Object.values(item.images);
     return [item.FPS, item.frames, item.videoSize.width, new Set(images).size, images[0] === first];
   }, png.bytes.toString("base64"));
-  assert.deepEqual([result[0], result[1], result[2], result[4]], [20, 24, 160, true]);
+  assert.deepEqual([result[0], result[1], result[2], result[4]], [30, 36, 160, true]);
   assert.ok(result[3] > 15);
-  await verifyWebPDownload(page, 160, 24);
+  await verifyWebPDownload(page, 160, 36);
 
   if (process.env.AVATAR_SAMPLE_FILE) {
     await input("reference-frame.png", await fs.readFile(process.env.AVATAR_SAMPLE_FILE));
@@ -123,7 +123,7 @@ module.exports = async function testAvatarMaterial(page) {
     const actual = await download("avatarSVGA");
     assert.ok(actual.bytes.length > 1000);
     await $("avatarSize").selectOption("240");
-    await verifyWebPDownload(page, 240, 24);
+    await verifyWebPDownload(page, 240, 36);
   }
   await $("avatarModeTemplate").click();
   assert.equal(await $("avatarTemplateSettings").isVisible(), true);

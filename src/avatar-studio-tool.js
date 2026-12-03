@@ -101,6 +101,7 @@ export function mountAvatarStudio(root, on, changed) {
   const find = (id = selected) => layers.find((layer) => layer.id === id);
   const idFor = () => `layer-${++nextId}`;
   const findProfile = (id) => studioProfiles.find((profile) => profile.id === id);
+  const duration = () => Number($("Duration").value);
   const presetName = (preset) => preset === "custom" ? "自定义" : findProfile(preset)?.name || "未套用模板";
   const imageURL = (id) => new URL(`${id}.webp`, libraryURL).href;
   const paintThumb = (tile, spec, state) => paintDecorationThumb(tile, render.paintDecoration, images.get(spec.sheet), spec, state);
@@ -644,7 +645,7 @@ export function mountAvatarStudio(root, on, changed) {
       clearDrop();
     },
     moving: () => hasStudioMotion(layers),
-    duration: () => Number($("Duration").value),
+    duration,
     ready() {
       const visible = layers.filter(visibleStudioLayer);
       return visible.length > 0 && visible.every((layer) => {
@@ -653,7 +654,7 @@ export function mountAvatarStudio(root, on, changed) {
       });
     },
     paint(ctx, size, phase) {
-      lastPieces = render.draw(ctx, size, layers, images, phase);
+      lastPieces = render.draw(ctx, size, layers, images, phase, { duration: duration() });
       updateOutline();
     },
     payload() {

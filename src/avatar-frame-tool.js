@@ -1,8 +1,8 @@
-import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame, drawAvatarPreview } from "./avatar-frame-art.js";
+import { avatarDefaultFPS, avatarDurations, avatarFrameRates, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame, drawAvatarPreview } from "./avatar-frame-art.js";
 import { mountAvatarMaterial, renderAvatarMaterial } from "./avatar-material-tool.js";
 import { mountAvatarStudio, renderAvatarStudio } from "./avatar-studio-tool.js";
 
-const workerURL = new URL("./avatar-frame-worker.js?v=13", document.currentScript.src);
+const workerURL = new URL("./avatar-frame-worker.js?v=14", document.currentScript.src);
 const defaultDuration = 2.4;
 const initialSize = 240;
 
@@ -76,7 +76,10 @@ export function renderAvatarWorkspace() {
         </div>
         <section class="avatar-step" aria-labelledby="avatarExport">
           <div class="avatar-section-title"><h3 id="avatarExport"><span class="avatar-step-num">3</span> 导出头像框</h3></div>
-          <label class="avatar-size">输出尺寸 <select id="avatarSize">${avatarSizes.map((size) => `<option value="${size}" ${size === initialSize ? "selected" : ""}>${size} × ${size} px${size === initialSize ? "（推荐）" : ""}</option>`).join("")}</select></label>
+          <div class="avatar-fields">
+            <label class="avatar-size">输出尺寸 <select id="avatarSize">${avatarSizes.map((size) => `<option value="${size}" ${size === initialSize ? "selected" : ""}>${size} × ${size} px${size === initialSize ? "（推荐）" : ""}</option>`).join("")}</select></label>
+            <label class="avatar-size">动效帧率 <select id="avatarFPS">${avatarFrameRates.map((fps) => `<option value="${fps}" ${fps === avatarDefaultFPS ? "selected" : ""}>${fps} 帧/秒${fps === avatarDefaultFPS ? "（推荐）" : ""}</option>`).join("")}</select></label>
+          </div>
           <p id="avatarExportInfo" class="tool-hint"></p>
           <div class="avatar-export-actions">
             <button id="avatarSVGA" class="btn primary" type="button">下载动效 SVGA</button>
@@ -127,9 +130,10 @@ export function mountAvatarWorkspace(root, on) {
   const settings = () => ({
     id: template.id, colors: [$("avatarBaseColor").value, $("avatarAccentColor").value],
     width: Number($("avatarWidth").value), motion: $("avatarMotion").value,
-    duration: Number($("avatarDuration").value), size: Number($("avatarSize").value),
+    duration: Number($("avatarDuration").value), size: Number($("avatarSize").value), fps: Number($("avatarFPS").value),
   });
   let current = settings();
+  const frameCount = () => Math.round(duration() * current.fps);
   const status = (id, message, error = false) => {
     const element = $(id);
     element.hidden = !message;
@@ -142,7 +146,7 @@ export function mountAvatarWorkspace(root, on) {
     portrait.hidden = $("avatarOnly").checked || editing();
   }
   function paint(index) {
-    const phase = index / Math.round(duration() * avatarFPS);
+    const phase = index / frameCount();
     if (mode === "studio") studio.paint(ctx, canvas.width, phase);
     else if (mode === "material") material.paint(ctx, canvas.width, phase);
     else drawAvatarFrame(ctx, canvas.width, current, phase);
@@ -152,7 +156,8 @@ export function mountAvatarWorkspace(root, on) {
     if (!open || !playing || !moving()) return;
     if (lastTick !== null) elapsed = (elapsed + now - lastTick) % (duration() * 1000);
     lastTick = now;
-    const index = Math.floor(elapsed * avatarFPS / 1000);
+    // A small tolerance keeps display-clock jitter from delaying a frame by a full refresh.
+    const index = Math.floor((elapsed + .75) * current.fps / 1000) % frameCount();
     if (index !== renderedIndex) paint(index);
     animation = requestAnimationFrame(tick);
   }
@@ -187,11 +192,13 @@ export function mountAvatarWorkspace(root, on) {
     current = settings();
     $("avatarWidthValue").value = current.width;
     $("avatarDuration").disabled = current.motion === "still";
+    const animated = moving();
+    $("avatarFPS").disabled = !animated;
     $("avatarExportInfo").textContent = !ready() ? (mode === "studio" ? "请添加至少一个可见图层，并确认素材已加载。" : "请先上传头像框素材。")
       : editing() ? "请先应用或取消选区，再导出。"
-      : !moving()
+      : !animated
       ? "仅导出透明边框。静止模式下 SVGA、WebP、PNG 均为单帧。"
-      : `仅导出透明边框。SVGA 2.0 与 WebP：${avatarFPS} FPS · ${Math.round(duration() * avatarFPS)} 帧；PNG：首帧。`;
+      : `仅导出透明边框。预览、SVGA 2.0 与 WebP：${current.fps} FPS · ${frameCount()} 帧；PNG：首帧。`;
     refreshPortrait();
     elapsed = 0;
     paint(0);
@@ -296,7 +303,7 @@ export function mountAvatarWorkspace(root, on) {
   for (const [index, card] of cards.entries()) on(card, "click", () => selectTemplate(avatarPresets[index]));
   on($("avatarReset"), "click", () => selectTemplate(template));
   for (const id of ["avatarBaseColor", "avatarAccentColor", "avatarWidth"]) on($(id), "input", update);
-  for (const id of ["avatarMotion", "avatarDuration", "avatarSize"]) on($(id), "change", update);
+  for (const id of ["avatarMotion", "avatarDuration", "avatarSize", "avatarFPS"]) on($(id), "change", update);
   on($("avatarPlay"), "click", () => { playing = !playing; syncPreview(); });
   on($("avatarOnly"), "change", refreshPortrait);
   on($("avatarBackground"), "change", () => { $("avatarStage").dataset.bg = $("avatarBackground").value; });

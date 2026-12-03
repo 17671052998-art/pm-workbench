@@ -13,7 +13,8 @@ export const avatarMotions = [
 ];
 export const avatarSizes = [160, 240, 360, 480];
 export const avatarDurations = [1.2, 2.4, 3.6];
-export const avatarFPS = 20;
+export const avatarFrameRates = [15, 20, 30];
+export const avatarDefaultFPS = 30;
 const tau = Math.PI * 2;
 const opening = 33;
 

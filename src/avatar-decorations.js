@@ -2,20 +2,20 @@ const tau = 2 * Math.PI;
 const part = (x) => x - Math.floor(x);
 export const decorationCellSize = 256;
 const families = [
-  { kind: "lightning", label: "闪电", sheet: "effects-lightning-atlas", frames: 4, position: [77, 27, 26], colors: [
+  { kind: "lightning", label: "闪电", sheet: "effects-lightning-atlas", frames: 4, cadence: 1.65, position: [77, 27, 26], colors: [
     ["blue", "苍蓝闪电", "#438fff"], ["violet", "紫电", "#b966ff"], ["gold", "鎏金闪电", "#ffc54a"],
   ] },
-  { kind: "fire", label: "火焰", sheet: "effects-fire-atlas", frames: 4, position: [77, 76, 26], colors: [
+  { kind: "fire", label: "火焰", sheet: "effects-fire-atlas", frames: 4, cadence: 1, position: [77, 76, 26], colors: [
     ["gold", "金橙火焰", "#ff7828"], ["red", "绯红火焰", "#ff4163"], ["blue", "冰蓝火焰", "#2ca6ff"],
   ] },
-  { kind: "snow", label: "雪花", sheet: "effects-ice-crystal", frames: 1, position: [24, 25, 25], colors: [
+  { kind: "snow", label: "雪花", sheet: "effects-ice-crystal", frames: 1, cadence: .85, position: [24, 25, 25], colors: [
     ["white", "银白雪花", "#e7f4ff"], ["blue", "冰蓝雪花", "#7bd4ff"], ["violet", "淡紫雪花", "#c6a3ff"],
   ] },
 ];
 
-export const studioDecorationAssets = families.flatMap(({ kind, label, sheet, frames, position: [x, y, scale], colors }) =>
+export const studioDecorationAssets = families.flatMap(({ kind, label, sheet, frames, cadence, position: [x, y, scale], colors }) =>
   colors.map(([variant, name, color]) => ({ id: `fx-${kind}-${variant}`, name, role: "decoration", group: "decorations", series: "特效装饰",
-    decoration: { kind, label, sheet, frames, color, nativeColor: colors[0][2], pose: { x, y, scale, angle: 0 } } })));
+    decoration: { kind, label, sheet, frames, cadence, color, nativeColor: colors[0][2], pose: { x, y, scale, angle: 0 } } })));
 
 export function newDecoration(spec) {
   return { color: spec.color, strength: 76, cycles: 1, playing: true };
@@ -60,7 +60,7 @@ function frame(ctx, sheet, index, x, y, size) {
   ctx.drawImage(sheet, index % 2 * cell, Math.floor(index / 2) * cell, cell, cell, x, y, size, size);
 }
 
-function snow(ctx, sheet, turn, strength) {
+function snow(ctx, sheet, turn, drift, strength) {
   const angle = turn * tau;
   const x = Math.sin(angle) * strength * .027, y = (1 - Math.cos(angle)) * strength * .023;
   ctx.save();
@@ -69,9 +69,9 @@ function snow(ctx, sheet, turn, strength) {
   frame(ctx, sheet, 0, -.42, -.42, .84);
   ctx.restore();
   for (const [left, top, seed, width] of [[-.33, -.34, .72, .13], [.33, -.29, .31, .17], [-.34, .22, .52, .10], [.33, .24, .22, .12]]) {
-    const age = part(turn + seed);
+    const age = part(drift + seed);
     ctx.save();
-    ctx.translate(left + Math.sin(angle + seed * tau) * strength * .032, top + strength * (.09 * age - .04));
+    ctx.translate(left + Math.sin((drift + seed) * tau) * strength * .032, top + strength * (.12 * age - .04));
     ctx.rotate(seed * tau + age * .71);
     ctx.globalAlpha *= Math.sin(age * Math.PI) ** 2 * .72;
     frame(ctx, sheet, 0, -width / 2, -width / 2, width);
@@ -100,12 +100,49 @@ function embers(ctx, color, turn, strength) {
   }
 }
 
+function charge(ctx, turn, strength) {
+  const side = decorationCellSize;
+  const x = side * (.18 + .61 * turn), y = side * (.83 - .65 * turn);
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, side * .19);
+  glow.addColorStop(0, "#f0f9ff");
+  glow.addColorStop(1, "#f0f9ff00");
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.globalAlpha = Math.sin(turn * Math.PI) ** 2 * strength * .48;
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, side, side);
+  ctx.restore();
+}
+
+function curlPlume(ctx, source, turn, strength) {
+  const side = decorationCellSize, step = 16;
+  const offset = (y) => {
+    const height = Math.max(0, 1 - y / (side * .88));
+    const lag = height * 2.65;
+    return (Math.sin(turn * tau - lag) + Math.sin(lag)) * strength * side * .052 * height ** 2;
+  };
+  ctx.clearRect(0, 0, side, side);
+  ctx.save();
+  let left = offset(0);
+  // Adjacent bands share their endpoints; the ignition point stays fixed.
+  for (let y = 0; y < side; y += step) {
+    const right = offset(y + step);
+    const shear = (right - left) / step;
+    ctx.setTransform(1, 0, shear, 1, left - shear * y, 0);
+    ctx.drawImage(source, 0, y, side, step, 0, y, side, step);
+    left = right;
+  }
+  ctx.restore();
+}
+
 export function createDecorationPainter(makeCanvas) {
   const tints = new WeakMap();
-  let blend;
-  return (ctx, size, spec, state, image, phase = 0) => {
+  let blend, plume;
+  return (ctx, size, spec, state, image, phase = 0, duration = 1) => {
     const color = state.color.toLowerCase(), strength = state.strength / 100;
     const turn = decorationMoves(state) ? part(phase * state.cycles) : 0;
+    // Keep fast details in motion on long timelines without breaking the loop at its endpoint.
+    const detail = part(turn * Math.max(1, Math.round(spec.cadence * duration)));
     let sheet = image;
     if (color !== spec.nativeColor) {
       if (!tints.has(image)) tints.set(image, new Map());
@@ -118,12 +155,12 @@ export function createDecorationPainter(makeCanvas) {
     }
     ctx.save();
     ctx.scale(size, size);
-    if (spec.kind === "snow") snow(ctx, sheet, turn, strength);
+    if (spec.kind === "snow") snow(ctx, sheet, turn, detail, strength);
     else {
-      if (turn === 0) frame(ctx, sheet, 0, -.5, -.5, 1);
+      if (detail === 0) frame(ctx, sheet, 0, -.5, -.5, 1);
       else {
-        const time = turn * spec.frames, i = Math.floor(time), u = part(time);
-        const shift = u * u * (3 - 2 * u), motion = Math.min(1, strength * 1.30);
+        const time = detail * spec.frames, i = Math.floor(time), u = part(time);
+        const shift = u * (.5 + u * (1.5 - u)), motion = Math.min(1, strength * 1.30);
         blend ??= makeCanvas(decorationCellSize, decorationCellSize).getContext("2d");
         blend.clearRect(0, 0, decorationCellSize, decorationCellSize);
         // Add weighted premultiplied colors so layered glow does not gain opacity.
@@ -133,9 +170,16 @@ export function createDecorationPainter(makeCanvas) {
           blend.globalAlpha = weight;
           frame(blend, sheet, index, 0, 0, decorationCellSize);
         }
-        ctx.drawImage(blend.canvas, -.5, -.5, 1, 1);
+        if (spec.kind === "lightning") {
+          charge(blend, detail, strength);
+          ctx.drawImage(blend.canvas, -.5, -.5, 1, 1);
+        } else {
+          plume ??= makeCanvas(decorationCellSize, decorationCellSize).getContext("2d");
+          curlPlume(plume, blend.canvas, detail, strength);
+          ctx.drawImage(plume.canvas, -.5, -.5, 1, 1);
+        }
       }
-      if (spec.kind === "fire") embers(ctx, color, turn, strength);
+      if (spec.kind === "fire") embers(ctx, color, detail, strength);
     }
     ctx.restore();
   };

@@ -44,6 +44,22 @@ for (const { id, decoration } of studioDecorationAssets) {
 
   render.draw(ctx, size, stack, images, .375);
   assert.notDeepEqual(snapshot(), image, `${id}: nontrivial frame motion`);
+  if (decoration.color === decoration.nativeColor) {
+    // A typical 160 px export places a decoration in about 42 pixels.
+    layer.scale = 42;
+    const duration = 4;
+    for (const fps of [15, 30]) {
+      for (let second = 0; second < duration; second++) {
+        const samples = new Set();
+        for (let i = 0; i < fps; i++) {
+          render.draw(ctx, size, stack, images, (second + i / fps) / duration, { duration });
+          samples.add(Buffer.from(snapshot()).toString("base64"));
+        }
+        assert.equal(samples.size, fps, `${id}: real motion in each of ${fps} frames per second`);
+      }
+    }
+    layer.scale = 100;
+  }
   layer.decoration.cycles = 3;
   render.draw(ctx, size, stack, images, 1);
   assert.deepEqual(snapshot(), image, `${id}: seam loops back exactly`);
@@ -65,4 +81,4 @@ for (const { id, decoration } of studioDecorationAssets) {
   assert.equal(validStudioLayers(stack), false);
 }
 assert.equal(images.size, 3, "color variants share one atlas per family");
-console.log("PASS: nine transparent decorations, canvas hit testing, color customization, deterministic animation loops, and still mode.");
+console.log("PASS: nine transparent decorations, real 15/30 FPS motion at small export size over 4 seconds, canvas hit testing, custom color, exact loops and still mode.");

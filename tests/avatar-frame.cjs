@@ -53,7 +53,7 @@ module.exports = async function testAvatarFrame(page) {
   assert.deepEqual(await $("avatarPortrait").evaluate((canvas) => Array.from(canvas.getContext("2d").getImageData(240, 240, 1, 1).data)), [255, 0, 255, 255]);
   await $("avatarSize").selectOption("160");
   await $("avatarDuration").selectOption("1.2");
-  assert.match(await $("avatarExportInfo").textContent(), /20 FPS · 24 帧/);
+  assert.match(await $("avatarExportInfo").textContent(), /30 FPS · 36 帧/);
 
   const png = await download("avatarPNG");
   assert.match(png.suggestedFilename(), /-160\.png$/);
@@ -86,16 +86,17 @@ module.exports = async function testAvatarFrame(page) {
     };
   }, pngBytes.toString("base64"));
   assert.deepEqual(movie.size, [160, 160]);
-  assert.equal(movie.fps, 20);
-  assert.equal(movie.frames, 24);
+  assert.equal(movie.fps, 30);
+  assert.equal(movie.frames, 36);
   assert.ok(movie.matchesFirst);
   assert.ok(movie.unique > 10);
-  assert.equal(movie.pixels.length, 24);
+  assert.equal(movie.pixels.length, 36);
   assert.ok(movie.pixels.every(([center, corner, ring]) => center === 0 && corner === 0 && ring > 200));
-  assert.deepEqual(movie.visibleFrames, Array.from({ length: 24 }, (_, i) => [i]));
-  await verifyWebPDownload(page, 160, 24);
+  assert.deepEqual(movie.visibleFrames, Array.from({ length: 36 }, (_, i) => [i]));
+  await verifyWebPDownload(page, 160, 36);
   await $("avatarMotion").selectOption("still");
   assert.equal(await $("avatarDuration").isDisabled(), true);
+  assert.equal(await $("avatarFPS").isDisabled(), true);
   assert.equal(await $("avatarDownload").isVisible(), false);
   await download("avatarSVGA");
   const stillFrames = await page.evaluate(async () => (await new Promise((resolve, reject) => new SVGA.Parser().load(document.querySelector("#avatarDownload").href, resolve, reject))).frames);
@@ -112,5 +113,5 @@ module.exports = async function testAvatarFrame(page) {
   assert.equal(await $("avatarWorkspace").count(), 0);
   await page.locator('[data-page="tools"]').click();
   await page.emulateMedia({ reducedMotion: null });
-  console.log("PASS: avatar templates, custom appearance, local photo preview, independent SVGA parser, exact transparent PNG and 24 animated frames, static mode and navigation.");
+  console.log("PASS: avatar templates, custom appearance, local photo preview, exact transparent PNG and 30 FPS animation in native WebP and SVGA players, static mode and navigation.");
 };

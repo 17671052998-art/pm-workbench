@@ -71,8 +71,37 @@ module.exports = async function testAvatarDecorations(page) {
   await page.screenshot({ path: "/tmp/pm-workbench-avatar-decorations.png", fullPage: true });
 
   await $("avatarSize").selectOption("160");
-  const file = await verifyWebPDownload(page, 160, 24);
-  await file.saveAs("/tmp/pm-workbench-avatar-decorations.webp");
+  await field("Duration").selectOption("4");
+  assert.equal(await $("avatarFPS").inputValue(), "30");
+  assert.deepEqual(await $("avatarFPS").locator("option").evaluateAll((options) => options.map(({ value }) => value)), ["15", "20", "30"]);
+  assert.match(await $("avatarExportInfo").textContent(), /30 FPS · 120 帧/);
+  const paints = await stage.evaluate((canvas) => {
+    const play = document.querySelector("#avatarPlay");
+    const wasPlaying = play.textContent === "暂停预览";
+    if (wasPlaying) play.click();
+    const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
+    const context = canvas.getContext("2d"), clear = context.clearRect;
+    let count = 0;
+    let tick;
+    // Simulate the display clock instead of depending on headless Chrome refresh throttling.
+    window.requestAnimationFrame = (callback) => { tick = callback; return 1; };
+    window.cancelAnimationFrame = () => { tick = undefined; };
+    context.clearRect = (...rect) => { count++; clear.apply(context, rect); };
+    try {
+      play.click();
+      for (let i = 0; i < 60; i++) tick(i * 1000 / 60);
+      return count;
+    } finally {
+      play.click();
+      window.requestAnimationFrame = request;
+      window.cancelAnimationFrame = cancel;
+      delete context.clearRect;
+      if (wasPlaying) play.click();
+    }
+  });
+  assert.ok(paints >= 29 && paints <= 30, `preview painted ${paints} frames across 60 display ticks`);
+  const file = await verifyWebPDownload(page, 160, 120, { allFrames: true });
+  await file.saveAs("/tmp/pm-workbench-avatar-decorations-30fps.webp");
   const png = await download("avatarPNG");
   assert.match(png.suggestedFilename(), /\.png$/);
   const zip = unzipSync(await fs.readFile(await (await download("avatarZip")).path()));
@@ -85,11 +114,24 @@ module.exports = async function testAvatarDecorations(page) {
   await download("avatarSVGA");
   const movie = await page.evaluate(async () => {
     const item = await new Promise((resolve, reject) => new SVGA.Parser().load(document.querySelector("#avatarDownload").href, resolve, reject));
-    return { frames: item.frames, keys: Object.keys(item.images) };
+    return { fps: item.FPS, frames: item.frames, keys: Object.keys(item.images) };
   });
-  assert.equal(movie.frames, 24);
+  assert.equal(movie.fps, 30);
+  assert.equal(movie.frames, 120);
   assert.equal(movie.keys.filter((key) => key === "layer_1_ring").length, 1);
-  for (const n of [2, 3, 4]) assert.equal(movie.keys.filter((key) => key.startsWith(`layer_${n}_`) && key.includes("_frame_")).length, 24);
+  for (const n of [2, 3, 4]) assert.equal(movie.keys.filter((key) => key.startsWith(`layer_${n}_`) && key.includes("_frame_")).length, 120);
+
+  await field("Duration").selectOption("1.2");
+  await $("avatarFPS").selectOption("15");
+  assert.match(await $("avatarExportInfo").textContent(), /15 FPS · 18 帧/);
+  await verifyWebPDownload(page, 160, 18, { fps: 15, allFrames: true });
+  await download("avatarSVGA");
+  const lowRate = await page.evaluate(async () => {
+    const item = await new Promise((resolve, reject) => new SVGA.Parser().load(document.querySelector("#avatarDownload").href, resolve, reject));
+    return [item.FPS, item.frames];
+  });
+  assert.deepEqual(lowRate, [15, 18]);
+  await $("avatarFPS").selectOption("30");
 
   for (const id of [fire, snow, lightning]) {
     await select(id);
@@ -97,5 +139,5 @@ module.exports = async function testAvatarDecorations(page) {
   }
   await select("ring");
   await field("Quick").selectOption("gold-duet");
-  console.log("PASS: effect-library thumbnails, drag placement, per-layer color and still controls, ordering, hide, and PNG, WebP, SVGA and layered PNG ZIP exports.");
+  console.log(`PASS: effect-layer preview painted ${paints} frames across 60 display ticks; WebP and SVGA are 30 FPS / 120 frames at 4s and 15 FPS / 18 frames at 1.2s; PNG, layer ZIP, drag placement and color still work.`);
 };

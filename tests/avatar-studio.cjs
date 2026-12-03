@@ -31,7 +31,7 @@ module.exports = async function testAvatarStudio(page) {
   assert.deepEqual(await names(), ["主环"]);
   assert.equal(await field("FxType").inputValue(), "duet");
   assert.equal(await field("Type").inputValue(), "still");
-  assert.match(await $("avatarExportInfo").textContent(), /80 帧/);
+  assert.match(await $("avatarExportInfo").textContent(), /30 FPS · 120 帧/);
   const starting = await preview();
 
   await field("ShowLibrary").click();

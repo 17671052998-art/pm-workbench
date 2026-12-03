@@ -2,7 +2,7 @@ import { deflate } from "pako";
 import { zipSync } from "fflate";
 import { MovieEntity } from "./svga-schema.js";
 import { packAnimatedWebP } from "./avatar-webp.js";
-import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
+import { avatarDurations, avatarFrameRates, avatarMotions, avatarPresets, avatarSizes, drawAvatarFrame } from "./avatar-frame-art.js";
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
 import { createStudioRenderer, hasStudioMotion, studioDecorationFor, studioDurations, studioImageKey, studioLayerAnimated, studioTextAsset, validStudioLayers, visibleStudioLayer } from "./avatar-studio-art.js";
 import { readLetteringRaster } from "./avatar-plaque-art.js";
@@ -24,7 +24,7 @@ function readMaterial({ source, map, parts }) {
   return buildMaterialLayers(source, map, parts, canvasFor);
 }
 
-async function readStudio({ layers, assets, glyphs }) {
+async function readStudio({ layers, assets, glyphs }, duration) {
   if (!validStudioLayers(layers) || !assets || !glyphs) throw new Error("图层设置有误，请重新选择素材。");
   const visible = layers.filter(visibleStudioLayer);
   const images = new Map();
@@ -47,7 +47,7 @@ async function readStudio({ layers, assets, glyphs }) {
     images.set(key, image);
   }
   const renderer = createStudioRenderer(canvasFor);
-  return { layers: visible, draw: (ctx, size, phase, options) => renderer.draw(ctx, size, visible, images, phase, options) };
+  return { layers: visible, draw: (ctx, size, phase, options) => renderer.draw(ctx, size, visible, images, phase, { ...options, duration }) };
 }
 
 function spriteFrame(width, height, x = 0, y = 0, alpha = 1) {
@@ -94,8 +94,9 @@ async function addStudioSprites(movie, studio, canvas, ctx, frames, progress) {
 
 self.onmessage = async ({ data: { settings, format, material, studio } }) => {
   try {
-    const { id, colors, width, motion, duration, size } = settings;
+    const { id, colors, width, motion, duration, size, fps } = settings;
     if (!avatarSizes.includes(size) || !(studio ? studioDurations : avatarDurations).includes(duration)
+      || !avatarFrameRates.includes(fps)
       || !avatarPresets.some((item) => item.id === id) || !avatarMotions.some(([key]) => key === motion)
       || !Number.isInteger(width) || width < 3 || width > 9 || !Array.isArray(colors)
       || colors.length !== 2 || !colors.every((color) => /^#[0-9a-f]{6}$/i.test(color))
@@ -104,9 +105,9 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext("2d", { willReadFrequently: Boolean(studio) });
     const scene = material ? readMaterial(material) : null;
-    const composition = studio ? await readStudio(studio) : null;
+    const composition = studio ? await readStudio(studio, duration) : null;
     const animated = composition ? hasStudioMotion(composition.layers) : scene ? hasMaterialMotion(scene, material.parts) : motion !== "still";
-    const frames = animated ? Math.round(duration * avatarFPS) : 1;
+    const frames = animated ? Math.round(duration * fps) : 1;
     const render = (phase, only = null) => {
       if (composition) {
         composition.draw(ctx, size, phase, only === null ? undefined : { only, animate: false, protectOpening: false });
@@ -130,7 +131,7 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
         images.push(new Uint8Array(await blob.arrayBuffer()));
         if (i % 4 === 0 || i === frames - 1) progress(i, frames);
       }
-      bytes = frames === 1 ? images[0] : packAnimatedWebP(images, size, size, 1000 / avatarFPS);
+      bytes = frames === 1 ? images[0] : packAnimatedWebP(images, size, size, 1000 / fps);
     } else if (format === "zip") {
       const files = {};
       const layers = composition ? composition.layers : scene.layers;
@@ -140,7 +141,7 @@ self.onmessage = async ({ data: { settings, format, material, studio } }) => {
       }
       bytes = zipSync(files, { level: 0 });
     } else {
-      const movie = { version: "2.0", params: { viewBoxWidth: size, viewBoxHeight: size, fps: avatarFPS, frames }, images: {}, sprites: [] };
+      const movie = { version: "2.0", params: { viewBoxWidth: size, viewBoxHeight: size, fps, frames }, images: {}, sprites: [] };
       if (composition) await addStudioSprites(movie, composition, canvas, ctx, frames, progress);
       else {
         const visible = spriteFrame(size, size);

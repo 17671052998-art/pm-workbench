@@ -137,18 +137,18 @@ module.exports = async function testAvatarPlaque(page) {
       placements: visual.map((item) => ({ layout: item.frames[0].layout, transform: item.frames[0].transform })) };
   }, pngBytes.toString("base64"));
   assert.match(svga.suggestedFilename(), /\.svga$/);
-  assert.equal(view.frames, 24);
+  assert.equal(view.frames, 36);
   assert.match(view.visible[0], /^layer_1_ring_frame_0$/);
   assert.match(view.visible[1], /^layer_2_layer_\d+$/);
   assert.match(view.visible[2], /^layer_3_layer_\d+_frame_0$/);
   assert.equal(view.keys.filter((key) => key.startsWith("layer_2_")).length, 1);
-  assert.equal(view.keys.filter((key) => key.startsWith("layer_3_")).length, 24);
+  assert.equal(view.keys.filter((key) => key.startsWith("layer_3_")).length, 36);
   assert.ok(view.playerMatches, "the official player paints the plaque at its exported position");
   if (view.rendered) {
     await fs.writeFile("/tmp/pm-workbench-layered-frame.png", Buffer.from(view.rendered, "base64"));
     await fs.writeFile("/tmp/pm-workbench-flattened-frame.png", pngBytes);
   }
   assert.ok(view.differing < 12, `layered frame should match the flattened poster: ${view.differing} ${JSON.stringify(view.placements)}`);
-  await verifyWebPDownload(page, 160, 24);
+  await verifyWebPDownload(page, 160, 36);
   console.log("PASS: compact plaque styles and independent lettering, imported font fallback, lettering-only lighting, aligned PNG layers, layered SVGA placement, and WebP export.");
 };

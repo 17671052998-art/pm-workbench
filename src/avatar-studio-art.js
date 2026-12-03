@@ -274,7 +274,7 @@ export function createStudioRenderer(makeCanvas) {
     return detail;
   }
 
-  function draw(ctx, size, layers, images, phase = 0, { only = null, animate = true, protectOpening = true } = {}) {
+  function draw(ctx, size, layers, images, phase = 0, { only = null, animate = true, protectOpening = true, duration = studioDefaultDuration } = {}) {
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingQuality = "high";
     const pieces = [];
@@ -285,7 +285,7 @@ export function createStudioRenderer(makeCanvas) {
       const unit = size * layer.scale / 100;
       const scale = unit / Math.max(image.width, image.height);
       const pose = studioPose(layer, phase, !animate);
-      pieces.push({ layer, image, decoration, time: animate ? phase : 0, width: decoration ? unit : image.width * scale, height: decoration ? unit : image.height * scale, pose,
+      pieces.push({ layer, image, decoration, time: animate ? phase : 0, duration, width: decoration ? unit : image.width * scale, height: decoration ? unit : image.height * scale, pose,
         cx: size * (layer.x / 100 + pose.x), cy: size * (layer.y / 100 + pose.y), angle: layer.angle * Math.PI / 180 + pose.angle });
     }
     const plan = new Map(pieces.map((piece) => [piece.layer.id, piece]));
@@ -326,7 +326,7 @@ export function createStudioRenderer(makeCanvas) {
       }
       ctx.globalAlpha = layer.opacity / 100;
       position(ctx, piece);
-      if (piece.decoration) paintDecoration(ctx, width, piece.decoration, layer.decoration, piece.image, piece.time);
+      if (piece.decoration) paintDecoration(ctx, width, piece.decoration, layer.decoration, piece.image, piece.time, piece.duration);
       else ctx.drawImage(art, -width / 2 - mx, -height / 2 - my, width + mx * 2, height + my * 2);
       if (contour) drawContourMotion(ctx, width, height, layer.effect.type, glow, layer.asset);
       ctx.restore();
@@ -362,7 +362,7 @@ export function createStudioRenderer(makeCanvas) {
         ctx.clearRect(0, 0, size, size);
         ctx.save();
         ctx.translate(size / 2, size / 2);
-        paintDecoration(ctx, size, piece.decoration, piece.layer.decoration, piece.image, piece.time);
+        paintDecoration(ctx, size, piece.decoration, piece.layer.decoration, piece.image, piece.time, piece.duration);
         ctx.restore();
         const { data } = ctx.getImageData(Math.floor((u + .5) * size) - 2, Math.floor((v + .5) * size) - 2, 5, 5);
         if (data.some((value, i) => i % 4 === 3 && value > 55)) return piece.layer;
