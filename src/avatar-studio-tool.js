@@ -92,7 +92,8 @@ export function mountAvatarStudio(root, on, changed) {
   const geometry = [...root.querySelectorAll("[data-studio-geometry]")];
   const tabsUI = [...root.querySelectorAll("[data-studio-tab]")];
   const images = new Map(), blobs = new Map();
-  const imageIds = [...Object.values(studioAssets).flatMap(({ id, decoration }) => decoration ? [] : [id]), ...plaqueTextures];
+  const libraryArt = new Set(Object.values(studioAssets).map(({ id, decoration }) => decoration?.sheet || id));
+  const imageIds = [...libraryArt, ...plaqueTextures];
   const render = createStudioRenderer(makeCanvas), createText = createLetteringRenderer(makeCanvas);
   const layers = createStudioLayers();
   let selected = "ring", nextId = 0, active = false, loading, loadedThumbs = false, showOutline = false;
@@ -102,6 +103,7 @@ export function mountAvatarStudio(root, on, changed) {
   const findProfile = (id) => studioProfiles.find((profile) => profile.id === id);
   const presetName = (preset) => preset === "custom" ? "自定义" : findProfile(preset)?.name || "未套用模板";
   const imageURL = (id) => new URL(`${id}.webp`, libraryURL).href;
+  const paintThumb = (tile, spec, state) => paintDecorationThumb(tile, render.paintDecoration, images.get(spec.sheet), spec, state);
   const syncDecoration = mountDecorationControls(root, on, find, studioDecorationFor, () => edit());
   const plaque = mountAvatarPlaque(root, on, libraryURL, {
     selectedLayer: find, selectStyle: choosePlaque, addText, canAlign: (layer) => Boolean(findPlate(layer)), align: alignText,
@@ -150,7 +152,7 @@ export function mountAvatarStudio(root, on, changed) {
       if (!icon.hidden && icon.src !== imageURL(layer.asset)) icon.src = imageURL(layer.asset);
       const tile = row.querySelector("canvas");
       tile.hidden = !decoration;
-      if (decoration) paintDecorationThumb(tile, decoration, layer.decoration);
+      if (decoration) paintThumb(tile, decoration, layer.decoration);
       row.querySelector(".avatar-layer-icon b").hidden = !tile.hidden || !icon.hidden;
       row.querySelector(".avatar-layer-icon b").textContent = layer.lettering ? "T" : "图";
       const toggle = row.querySelector(".avatar-layer-eye");
@@ -598,13 +600,18 @@ export function mountAvatarStudio(root, on, changed) {
       if (!response.ok) throw new Error("素材未加载");
       const blob = await response.blob();
       images.set(id, await createImageBitmap(blob));
-      if (Object.hasOwn(studioAssets, id)) blobs.set(id, blob);
+      if (libraryArt.has(id)) blobs.set(id, blob);
     }));
     const results = await loading;
     loading = null;
     const incomplete = results.some(({ status }) => status === "rejected");
     $("Retry").hidden = !incomplete;
+    for (const button of assetUI) {
+      const spec = studioAssets[button.dataset.studioAsset].decoration;
+      if (spec) paintThumb(button.querySelector("canvas"), spec);
+    }
     for (const layer of layers) if (layer.lettering) refreshText(layer);
+    if (active) syncRows();
     notice(incomplete ? "部分素材未加载，可重试或隐藏该图层后导出。" : "", incomplete);
     changed();
   }
@@ -619,8 +626,7 @@ export function mountAvatarStudio(root, on, changed) {
       canvas.tabIndex = 0;
       if (!loadedThumbs) for (const button of assetUI) {
         const asset = studioAssets[button.dataset.studioAsset];
-        if (asset.decoration) paintDecorationThumb(button.querySelector("canvas"), asset.decoration);
-        else button.querySelector("img").src = imageURL(asset.id);
+        if (!asset.decoration) button.querySelector("img").src = imageURL(asset.id);
       }
       loadedThumbs = true;
       sync();
@@ -642,7 +648,6 @@ export function mountAvatarStudio(root, on, changed) {
     ready() {
       const visible = layers.filter(visibleStudioLayer);
       return visible.length > 0 && visible.every((layer) => {
-        if (studioDecorationFor(layer)) return true;
         const texture = layer.lettering && letteringTexture(layer.lettering);
         return images.has(studioImageKey(layer)) && (!texture || images.has(texture));
       });
@@ -655,7 +660,6 @@ export function mountAvatarStudio(root, on, changed) {
       const visible = layers.filter(visibleStudioLayer);
       const assets = {}, glyphs = {};
       for (const layer of visible) {
-        if (studioDecorationFor(layer)) continue;
         const key = studioImageKey(layer);
         if (layer.lettering) {
           const canvas = images.get(key);

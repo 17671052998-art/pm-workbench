@@ -1,4 +1,4 @@
-import { decorationMoves, drawStudioDecoration, newDecoration, studioDecorationAssets } from "./avatar-decorations.js";
+import { decorationMoves, newDecoration, studioDecorationAssets } from "./avatar-decorations.js";
 
 export function renderEffectAssets() {
   return ["lightning", "fire", "snow"].map((kind) => {
@@ -23,7 +23,8 @@ export function renderDecorationControls() {
   </fieldset>`;
 }
 
-export function paintDecorationThumb(canvas, spec, state = newDecoration(spec)) {
+export function paintDecorationThumb(canvas, paint, image, spec, state = newDecoration(spec)) {
+  if (!image) return;
   const key = `${spec.kind}:${state.color}:${state.strength}`;
   if (canvas.dataset.look === key) return;
   canvas.dataset.look = key;
@@ -31,7 +32,7 @@ export function paintDecorationThumb(canvas, spec, state = newDecoration(spec)) 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
-  drawStudioDecoration(ctx, Math.min(canvas.width, canvas.height) * .96, spec, { ...state, playing: false });
+  paint(ctx, Math.min(canvas.width, canvas.height) * .96, spec, state, image);
   ctx.restore();
 }
 

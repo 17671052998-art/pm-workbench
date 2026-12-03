@@ -2,7 +2,7 @@ import { avatarDurations } from "./avatar-frame-art.js";
 import { contourMotions, drawContourMotion, drawSpecularGlint, drawSurfaceSweep } from "./avatar-contour-motion.js";
 import { makeFeatherFlex } from "./avatar-feather-flex.js";
 import { defaultLettering, plaquePose, plaqueStyles } from "./avatar-plaque-art.js";
-import { decorationMoves, drawStudioDecoration, newDecoration, studioDecorationAssets, validDecoration } from "./avatar-decorations.js";
+import { createDecorationPainter, decorationMoves, newDecoration, studioDecorationAssets, validDecoration } from "./avatar-decorations.js";
 
 export const studioDefaultDuration = 4;
 export const studioDurations = [...avatarDurations, studioDefaultDuration];
@@ -43,8 +43,8 @@ export function studioAsset(asset) {
   return null;
 }
 
-export const studioImageKey = (layer) => Object.hasOwn(studioAssets, layer.asset) ? layer.asset : `layer:${layer.id}`;
 export const studioDecorationFor = (layer) => studioAsset(layer?.asset)?.decoration;
+export const studioImageKey = (layer) => studioDecorationFor(layer)?.sheet || (Object.hasOwn(studioAssets, layer.asset) ? layer.asset : `layer:${layer.id}`);
 
 function studioAnchor(asset, x) {
   const role = studioAsset(asset)?.role;
@@ -230,6 +230,7 @@ function position(ctx, { layer, pose, cx, cy, angle }) {
 
 export function createStudioRenderer(makeCanvas) {
   const openings = new WeakMap(), feathers = new WeakMap(), hitMasks = new WeakMap();
+  const paintDecoration = createDecorationPainter(makeCanvas);
   const detail = makeCanvas(1, 1);
   const light = detail.getContext("2d");
   let decorationHit;
@@ -280,11 +281,11 @@ export function createStudioRenderer(makeCanvas) {
     for (const layer of layers) {
       if (!visibleStudioLayer(layer)) continue;
       const decoration = studioDecorationFor(layer), image = images.get(studioImageKey(layer));
-      if (!decoration && !image) continue;
+      if (!image) continue;
       const unit = size * layer.scale / 100;
-      const scale = image ? unit / Math.max(image.width, image.height) : 0;
+      const scale = unit / Math.max(image.width, image.height);
       const pose = studioPose(layer, phase, !animate);
-      pieces.push({ layer, image, decoration, time: animate ? phase : 0, width: image ? image.width * scale : unit, height: image ? image.height * scale : unit, pose,
+      pieces.push({ layer, image, decoration, time: animate ? phase : 0, width: decoration ? unit : image.width * scale, height: decoration ? unit : image.height * scale, pose,
         cx: size * (layer.x / 100 + pose.x), cy: size * (layer.y / 100 + pose.y), angle: layer.angle * Math.PI / 180 + pose.angle });
     }
     const plan = new Map(pieces.map((piece) => [piece.layer.id, piece]));
@@ -325,7 +326,7 @@ export function createStudioRenderer(makeCanvas) {
       }
       ctx.globalAlpha = layer.opacity / 100;
       position(ctx, piece);
-      if (piece.decoration) drawStudioDecoration(ctx, width, piece.decoration, layer.decoration, piece.time);
+      if (piece.decoration) paintDecoration(ctx, width, piece.decoration, layer.decoration, piece.image, piece.time);
       else ctx.drawImage(art, -width / 2 - mx, -height / 2 - my, width + mx * 2, height + my * 2);
       if (contour) drawContourMotion(ctx, width, height, layer.effect.type, glow, layer.asset);
       ctx.restore();
@@ -361,7 +362,7 @@ export function createStudioRenderer(makeCanvas) {
         ctx.clearRect(0, 0, size, size);
         ctx.save();
         ctx.translate(size / 2, size / 2);
-        drawStudioDecoration(ctx, size, piece.decoration, piece.layer.decoration, piece.time);
+        paintDecoration(ctx, size, piece.decoration, piece.layer.decoration, piece.image, piece.time);
         ctx.restore();
         const { data } = ctx.getImageData(Math.floor((u + .5) * size) - 2, Math.floor((v + .5) * size) - 2, 5, 5);
         if (data.some((value, i) => i % 4 === 3 && value > 55)) return piece.layer;
@@ -380,5 +381,5 @@ export function createStudioRenderer(makeCanvas) {
     }
     return null;
   }
-  return { draw, hit };
+  return { draw, hit, paintDecoration };
 }

@@ -6,6 +6,7 @@ import { avatarDurations, avatarFPS, avatarMotions, avatarPresets, avatarSizes, 
 import { buildMaterialLayers, drawMaterial, hasMaterialMotion, maxParts, partMotions } from "./avatar-material-art.js";
 import { createStudioRenderer, hasStudioMotion, studioDecorationFor, studioDurations, studioImageKey, studioLayerAnimated, studioTextAsset, validStudioLayers, visibleStudioLayer } from "./avatar-studio-art.js";
 import { readLetteringRaster } from "./avatar-plaque-art.js";
+import { decorationCellSize } from "./avatar-decorations.js";
 
 const canvasFor = (w, h) => new OffscreenCanvas(w, h);
 
@@ -28,7 +29,6 @@ async function readStudio({ layers, assets, glyphs }) {
   const visible = layers.filter(visibleStudioLayer);
   const images = new Map();
   for (const layer of visible) {
-    if (studioDecorationFor(layer)) continue;
     const key = studioImageKey(layer);
     if (images.has(key)) continue;
     if (layer.asset === studioTextAsset) {
@@ -39,6 +39,11 @@ async function readStudio({ layers, assets, glyphs }) {
     if (!(blob instanceof Blob) || blob.size > 2 * 1024 * 1024) throw new Error("图层素材未加载完成，请重试。");
     const image = await createImageBitmap(blob);
     if (Math.max(image.width, image.height) > 512) throw new Error("图层素材尺寸有误，请重新选择素材。");
+    const decoration = studioDecorationFor(layer);
+    if (decoration) {
+      const side = decorationCellSize * (decoration.frames > 1 ? 2 : 1);
+      if (image.width !== side || image.height !== side) throw new Error("特效素材尺寸有误，请刷新后重试。");
+    }
     images.set(key, image);
   }
   const renderer = createStudioRenderer(canvasFor);

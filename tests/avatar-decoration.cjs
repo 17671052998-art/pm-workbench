@@ -29,7 +29,9 @@ module.exports = async function testAvatarDecorations(page) {
   await field("ShowDecorations").click();
   assert.equal(await field("Filter").inputValue(), "decorations");
   assert.equal(await page.locator('[data-studio-asset]:visible').count(), 9);
-  assert.equal(await asset("lightning-blue").locator("canvas").isVisible(), true);
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-studio-collection="decorations"] canvas')]
+    .every((canvas) => canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+      .some((value, i) => i % 4 === 3 && value > 130)));
   const stage = $("avatarPreview"), bounds = await stage.boundingBox();
   await asset("lightning-blue").dragTo(stage, { targetPosition: { x: bounds.width * .72, y: bounds.height * .26 } });
   const lightning = await selected();
